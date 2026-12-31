@@ -9,13 +9,13 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..config import get_config
-from ..core import engine, grocery, planning, secret_store, voting
+from ..core import engine, grocery, planning, proposals, secret_store, voting
 from ..core.errors import DomainError
-from ..core.planning import disliked_in, menu_view
+from ..core.planning import menu_view
 from ..core.settings import AppSettings, apply_settings, load_settings, local_today
 from ..db import get_db
 from ..models import (Activity, Category, DailyEssential, DailyMenu, Item, Recipe, RecipeIngredient,
-                      Member, ScheduleDay, Secret, User, Vote, utcnow)
+                      Member, Proposal, ScheduleDay, Secret, User, Vote, utcnow)
 from ..security import (create_member_token, create_token, hash_password, require_admin, require_voter,
                         verify_password)
 from ..web import create_app
@@ -64,15 +64,21 @@ def vote_page(db: Session, voter: str) -> dict:
         except DomainError:
             db.rollback()
     slot = db.scalar(select(ScheduleDay).where(ScheduleDay.weekday == day.weekday()))
-    recipes = db.scalars(select(Recipe).where(Recipe.active).order_by(Recipe.name)).all()
+    suggested = {p.recipe_id: p.suggested_by for p in db.scalars(select(Proposal))}
+    wanted = set(db.scalars(select(Vote.recipe_id).where(Vote.menu_date == day)))
+    recipes = [r for r in db.scalars(select(Recipe).order_by(Recipe.name))
+               if r.active or (r.id in suggested and r.id in wanted)]
     mine = db.scalar(select(Vote.recipe_id).where(Vote.voter == voter, Vote.menu_date == day))
     menu = grocery.menu_for(db, day)
+    voted_keys = set(db.scalars(select(Vote.voter).where(Vote.menu_date == day)))
     options = [{"id": r.id, "name": r.name, "category": r.category.name,
                 "scheduled": bool(slot and r.category_id == slot.category_id),
-                "disliked": disliked_in(r, settings)} for r in recipes]
+                "disliked": voting.disliked(db, r, settings),
+                "suggested_by": None if r.active else suggested.get(r.id)} for r in recipes]
     return {
         "name": voting.names(db).get(voter, ""), "date": day.isoformat(),
-        "closes_at": settings.notification_time, "closed": voting.is_closed(settings), "my_vote": mine,
+        "closed": voting.is_closed(settings), "my_vote": mine, "is_admin": voter == "admin",
+        "not_voted": [n for key, n in voting.names(db).items() if key not in voted_keys],
         "options": sorted(options, key=lambda o: (not o["scheduled"], o["name"])),
         "results": voting.tally(db, day), "people": len(voting.names(db)),
         "menu": menu_view(menu) if menu else None, "set_dish": voting.set_dish(db, day),
@@ -99,7 +105,7 @@ def _change_vote(db: Session, voter: str, recipe_id: int | None) -> dict:
             db.delete(vote)
     else:
         recipe = db.get(Recipe, recipe_id)
-        if not recipe or not recipe.active:
+        if not recipe or not (recipe.active or db.get(Proposal, recipe.id)):
             raise DomainError("That dish is not available", 404)
         if vote is None:
             db.add(Vote(voter=voter, menu_date=day, recipe=recipe))
@@ -119,6 +125,19 @@ def cast_vote(body: Ballot, voter: str = Depends(_voter), db: Session = Depends(
 @public.delete("/vote")
 def withdraw_vote(voter: str = Depends(_voter), db: Session = Depends(get_db)):
     return _change_vote(db, voter, None)
+
+
+class CustomDish(BaseModel):
+    name: str = Field(min_length=3, max_length=80)
+
+
+@public.put("/vote/custom")
+def cast_custom_vote(body: CustomDish, voter: str = Depends(_voter), db: Session = Depends(get_db)):
+    if voting.is_closed(load_settings(db)):
+        raise DomainError("Voting for tomorrow has closed", 409)
+    who = voting.names(db).get(voter, "Someone")
+    recipe = proposals.propose(db, body.name, who, grocery.tomorrow(db))
+    return _change_vote(db, voter, recipe.id)
 
 
 class MemberIn(BaseModel):
@@ -408,7 +427,9 @@ def _save_recipe(db: Session, recipe: Recipe, body: RecipeIn) -> dict:
 @api.get("/recipes")
 def recipes(db: Session = Depends(get_db)):
     household = load_settings(db).household_size
-    return [recipe_view(r, household) for r in db.scalars(select(Recipe).order_by(Recipe.name))]
+    pending = set(db.scalars(select(Proposal.recipe_id)))  # suggestions that have not won
+    return [recipe_view(r, household) for r in db.scalars(select(Recipe).order_by(Recipe.name))
+            if r.active or r.id not in pending]
 
 
 @api.post("/recipes", status_code=201)

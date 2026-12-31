@@ -276,7 +276,7 @@ def test_whatsapp_cannot_change_anything():
         save_settings(db, settings)
         db.commit()
 
-def test_voting_rules_and_roommate_access(auth):
+def test_voting_rules_and_roommate_access(auth, monkeypatch):
     from sqlalchemy import delete, inspect
 
     from app.core import voting
@@ -284,6 +284,7 @@ def test_voting_rules_and_roommate_access(auth):
     from app.db import ensure_tables, get_engine
     from app.models import MenuPlan, Recipe, Vote
 
+    monkeypatch.setattr(voting, "VOTE_CLOSES", "24:00")  # open, whatever time the tests run
     client = TestClient(cms.app)
     member = {"name": "Ali", "email": "ali@test.local", "password": "roommate-pass"}
     assert client.post("/api/members", json=member, headers=auth).status_code == 201
@@ -342,3 +343,61 @@ def test_voting_rules_and_roommate_access(auth):
     Vote.__table__.drop(get_engine())  # as after deploying a version with a new table
     ensure_tables()
     assert inspect(get_engine()).has_table("votes")
+
+def test_a_typed_dish_joins_the_catalogue_only_if_it_wins(auth, monkeypatch):
+    from sqlalchemy import delete
+
+    from app.core import gemini, voting
+    from app.core.settings import load_settings, save_settings
+    from app.models import Item, MenuPlan, Recipe, Vote
+
+    monkeypatch.setattr(gemini, "ask_json", lambda *a, **k: {
+        "is_dish": True, "name": "Egg Fried Rice", "category": "Rice + vegetables",
+        "ingredients": [{"item": "Basmati rice", "quantity": 600, "unit": "g"},
+                        {"item": "Egg", "quantity": 4, "unit": "pcs"}]})
+    monkeypatch.setattr(voting, "VOTE_CLOSES", "24:00")
+    client = TestClient(cms.app)
+    with new_session() as db:
+        saved = load_settings(db)
+        save_settings(db, saved.model_copy(update={"notification_time": "23:59", "excluded_ingredients": []}))
+        db.execute(delete(Vote))
+        db.execute(delete(MenuPlan))
+        day = grocery.tomorrow(db)
+        set_id = db.query(Recipe).filter_by(name="Aloo Gobi").one().id
+        planning.generate(db, day, recipe_id=set_id)
+        db.commit()
+
+    def exists(model, name):
+        with new_session() as db:
+            return db.query(model).filter_by(name=name).first()
+
+    member = {"name": "Bilal", "email": "bilal@test.local", "password": "roommate-pass"}
+    client.post("/api/members", json=member, headers=auth)
+    login = client.post("/api/auth/login", json={"email": member["email"], "password": member["password"]}).json()
+    bilal = {"Authorization": f"Bearer {login['token']}"}
+
+    client.put("/api/vote", json={"recipe_id": set_id}, headers=auth)
+    page = client.put("/api/vote/custom", json={"name": "egg fried rice"}, headers=bilal).json()
+    assert page["menu"]["dish"] == "Aloo Gobi"  # a tie: the set dish stays
+    assert not exists(Recipe, "Egg Fried Rice").active and not exists(Item, "Egg")
+    assert "Egg Fried Rice" not in [r["name"] for r in client.get("/api/recipes", headers=auth).json()]
+
+    page = client.delete("/api/vote", headers=auth).json()  # now it has more votes
+    assert page["menu"]["dish"] == "Egg Fried Rice"
+    assert exists(Recipe, "Egg Fried Rice").active and exists(Item, "Egg")
+
+    client.delete("/api/vote", headers=bilal)  # and nobody wants it after all
+    assert exists(Recipe, "Egg Fried Rice") is None
+    with new_session() as db:
+        save_settings(db, saved)
+        db.commit()
+
+def test_voting_is_open_from_midnight_to_four_pm(monkeypatch):
+    from datetime import datetime
+
+    from app.core import voting
+    from app.core.settings import AppSettings
+
+    for clock, closed in [("00:00", False), ("15:59", False), ("16:00", True), ("23:59", True)]:
+        monkeypatch.setattr(voting, "local_now", lambda _, c=clock: datetime.fromisoformat(f"2027-01-01T{c}"))
+        assert voting.is_closed(AppSettings()) is closed

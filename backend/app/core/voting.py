@@ -4,18 +4,25 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import MenuPlan, Member, Recipe, Vote
-from . import grocery, planning
+from ..models import MenuPlan, Member, Proposal, Recipe, Vote
+from . import grocery, planning, proposals
 from .settings import AppSettings, load_settings, local_now
 
 
+VOTE_CLOSES = "16:00"  # voting for tomorrow is open from midnight until this time
+
+
 def is_closed(settings: AppSettings) -> bool:
-    """Voting for tomorrow stops when the daily message is due."""
-    return local_now(settings).strftime("%H:%M") >= settings.notification_time
+    return local_now(settings).strftime("%H:%M") >= VOTE_CLOSES
 
 
 def names(db: Session) -> dict[str, str]:
     return {"admin": "Zain"} | {str(m.id): m.name for m in db.scalars(select(Member))}
+
+
+def disliked(db: Session, recipe: Recipe, settings: AppSettings) -> list[str]:
+    unwanted = {planning.food_key(x) for x in settings.excluded_ingredients if x.strip()}
+    return [n for n in proposals.ingredient_names(db, recipe) if planning.food_key(n) in unwanted]
 
 
 def tally(db: Session, day: date) -> list[dict]:
@@ -24,11 +31,11 @@ def tally(db: Session, day: date) -> list[dict]:
     who = names(db)
     results: dict[int, dict] = {}
     for vote in db.scalars(select(Vote).where(Vote.menu_date == day).order_by(Vote.voted_at, Vote.id)):
-        if vote.voter not in who or not vote.recipe.active:
+        if vote.voter not in who or not (vote.recipe.active or db.get(Proposal, vote.recipe_id)):
             continue
         row = results.setdefault(vote.recipe_id, {
             "recipe_id": vote.recipe_id, "name": vote.recipe.name, "voters": [], "first": (vote.voted_at, vote.id),
-            "disliked": planning.disliked_in(vote.recipe, settings)})
+            "disliked": disliked(db, vote.recipe, settings)})
         row["voters"].append(who[vote.voter])
     ranked = sorted(results.values(), key=lambda r: (-len(r["voters"]), bool(r["disliked"]), r["first"]))
     return [{k: v for k, v in r.items() if k != "first"} | {"votes": len(r["voters"])} for r in ranked]
@@ -64,7 +71,10 @@ def apply(db: Session, day: date) -> None:
     top = ranked[0] if ranked else None
     if top and top["votes"] > for_set:
         total = sum(r["votes"] for r in ranked)
+        proposals.materialise(db, top["recipe_id"])
         planning.generate(db, day, recipe_id=top["recipe_id"],
                           chosen_by=("vote", f"Chosen by vote: {top['votes']} of {total}"))
     elif menu.source == "vote":
         planning.generate(db, day, recipe_id=plan.recipe_id, chosen_by=(plan.source, plan.reason))
+    db.flush()
+    proposals.settle(db, day)

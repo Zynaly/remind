@@ -205,3 +205,11 @@ class MenuPlan(Base):
     recipe_id: Mapped[int] = mapped_column(ForeignKey("recipes.id", ondelete="CASCADE"))
     source: Mapped[str] = mapped_column(String(20))
     reason: Mapped[str] = mapped_column(Text, default="")
+
+
+class Proposal(Base):
+    """A dish a voter typed in. Its recipe stays out of the catalogue unless it wins."""
+    __tablename__ = "proposals"
+    recipe_id: Mapped[int] = mapped_column(ForeignKey("recipes.id", ondelete="CASCADE"), primary_key=True)
+    suggested_by: Mapped[str] = mapped_column(String(60))
+    ingredients: Mapped[list] = mapped_column(JSON)  # for 4 people; becomes recipe rows when it wins
