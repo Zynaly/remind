@@ -55,13 +55,13 @@ def verify(mode: str = Query("", alias="hub.mode"), token: str = Query("", alias
 FOLLOW_UPS = 3
 # Anything that would change the menu, list or stock. The admin does these in the dashboard.
 CHANGES = {"add_item", "purchased", "remove_item", "change_dish"}
-FINAL = ("Menu aur list final hai, is mein tabdeeli sirf admin kar sakta hai.\n"
-         "The menu and list are final; only the admin can change them.")
-HELP = """You can ask me:
-- tomorrow's menu
-- grocery list
-- how much rice?
-- how to cook the dish"""
+FINAL = (f"Yeh list {assistant.DECIDER} ne banayi hai, is mein tabdeeli sirf wohi kar sakte hain. "
+         f"{assistant.DECIDER} se baat kar lein.")
+HELP = """Aap mujh se pooch sakte hain:
+- kal kya pakana hai
+- kya kya laana hai
+- chawal kitne chahiye
+- khana kaise banana hai"""
 
 
 def since_last_menu(db: Session, phone: str) -> list[MessageLog]:
