@@ -1,13 +1,13 @@
-import { StrictMode } from "react";
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useNavigate } from "react-router-dom";
-import { BookOpen, Bot, CalendarDays, CircleDot, MessageCircle, History as HistoryIcon, LayoutDashboard, LogOut, Package, Settings as SettingsIcon, ShoppingBasket } from "lucide-react";
+import { BookOpen, CalendarDays, CircleDot, MessageCircle, History as HistoryIcon, LayoutDashboard, LogOut, Package, Settings as SettingsIcon, ShoppingBasket } from "lucide-react";
 import "@fontsource-variable/fraunces";
 import "@fontsource-variable/plus-jakarta-sans";
 import { token } from "./api";
+import ChatWidget from "./ChatWidget";
 import { applyTheme, ThemePicker } from "./theme";
 import "./index.css";
-import Assistant from "./pages/Assistant";
 import Dashboard from "./pages/Dashboard";
 import Essentials from "./pages/Essentials";
 import WhatsApp from "./pages/WhatsApp";
@@ -20,8 +20,7 @@ import Schedule from "./pages/Schedule";
 import Settings from "./pages/Settings";
 
 const pages = [
-  ["/", "Dashboard", Dashboard, LayoutDashboard], ["/assistant", "Assistant", Assistant, Bot],
-  ["/schedule", "Weekly menu", Schedule, CalendarDays],
+  ["/", "Dashboard", Dashboard, LayoutDashboard], ["/schedule", "Weekly menu", Schedule, CalendarDays],
   ["/essentials", "Daily essentials", Essentials, CircleDot],
   ["/recipes", "Recipes", Recipes, BookOpen], ["/inventory", "Inventory", Inventory, Package],
   ["/grocery", "Grocery", Grocery, ShoppingBasket], ["/history", "History", History, HistoryIcon],
@@ -32,6 +31,7 @@ applyTheme();
 
 function Layout() {
   const navigate = useNavigate();
+  const [version, setVersion] = useState(0); // bumping it reloads the current page's data
   if (!token.get()) return <Navigate to="/login" replace />;
   return (
     <div className="min-h-screen md:flex">
@@ -46,7 +46,7 @@ function Layout() {
           </div>
           <div className="md:hidden"><ThemePicker /></div>
         </div>
-        <nav className="flex gap-1 overflow-x-auto md:flex-col">
+        <nav className="flex gap-1 overflow-x-auto md:min-h-0 md:flex-1 md:flex-col md:overflow-y-auto md:[scrollbar-width:none]">
           {pages.map(([path, label, , Icon]) => (
             <NavLink key={path} to={path} end={path === "/"} className={({ isActive }) =>
               `flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-medium transition ${isActive
@@ -55,7 +55,7 @@ function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto hidden space-y-4 px-2 md:block">
+        <div className="hidden space-y-4 px-2 pt-4 md:block">
           <div>
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/40">Theme</p>
             <ThemePicker />
@@ -64,7 +64,8 @@ function Layout() {
             onClick={() => { token.clear(); navigate("/login"); }}><LogOut size={16} />Sign out</button>
         </div>
       </aside>
-      <main className="mx-auto w-full min-w-0 max-w-6xl p-4 md:p-8"><Outlet /></main>
+      <main className="mx-auto w-full min-w-0 max-w-6xl p-4 pb-24 md:p-8 md:pb-24"><div key={version}><Outlet /></div></main>
+      <ChatWidget onChange={() => setVersion((v) => v + 1)} />
     </div>
   );
 }
