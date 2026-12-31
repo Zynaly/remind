@@ -2,34 +2,88 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
     "cms": {
-      "root": "backend/", "runtime": "container", "entrypoint": "Dockerfile",
-      "command": ["uvicorn", "app.services.cms:app", "--host", "0.0.0.0", "--port", "80"]
+      "root": "backend/",
+      "runtime": "container",
+      "entrypoint": "Dockerfile.cms"
     },
     "inventory": {
-      "root": "backend/", "runtime": "container", "entrypoint": "Dockerfile",
-      "command": ["uvicorn", "app.services.inventory:app", "--host", "0.0.0.0", "--port", "80"]
+      "root": "backend/",
+      "runtime": "container",
+      "entrypoint": "Dockerfile.inventory"
     },
     "menu": {
-      "root": "backend/", "runtime": "container", "entrypoint": "Dockerfile",
-      "command": ["uvicorn", "app.services.menu:app", "--host", "0.0.0.0", "--port", "80"]
+      "root": "backend/",
+      "runtime": "container",
+      "entrypoint": "Dockerfile.menu"
     },
     "whatsapp": {
-      "root": "backend/", "runtime": "container", "entrypoint": "Dockerfile",
-      "command": ["uvicorn", "app.services.whatsapp:app", "--host", "0.0.0.0", "--port", "80"],
-      "bindings": [{ "type": "service", "service": "menu", "format": "url", "env": "MENU_SERVICE_URL" }]
+      "root": "backend/",
+      "runtime": "container",
+      "entrypoint": "Dockerfile.whatsapp",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "menu",
+          "format": "url",
+          "env": "MENU_SERVICE_URL"
+        }
+      ]
     },
-    "frontend": { "root": "frontend/", "runtime": "container", "entrypoint": "Dockerfile" }
+    "frontend": {
+      "root": "frontend/",
+      "runtime": "container",
+      "entrypoint": "Dockerfile"
+    }
   },
   "rewrites": [
-    { "source": "/api/inventory(.*)", "destination": { "service": "inventory" } },
-    { "source": "/api/grocery-list(.*)", "destination": { "service": "inventory" } },
-    { "source": "/api/menu(.*)", "destination": { "service": "menu" } },
-    { "source": "/api/whatsapp(.*)", "destination": { "service": "whatsapp" } },
-    { "source": "/api/cron(.*)", "destination": { "service": "whatsapp" } },
-    { "source": "/api/(.*)", "destination": { "service": "cms" } },
-    { "source": "/(.*)", "destination": { "service": "frontend" } }
+    {
+      "source": "/api/inventory(.*)",
+      "destination": {
+        "service": "inventory"
+      }
+    },
+    {
+      "source": "/api/grocery-list(.*)",
+      "destination": {
+        "service": "inventory"
+      }
+    },
+    {
+      "source": "/api/menu(.*)",
+      "destination": {
+        "service": "menu"
+      }
+    },
+    {
+      "source": "/api/whatsapp(.*)",
+      "destination": {
+        "service": "whatsapp"
+      }
+    },
+    {
+      "source": "/api/cron(.*)",
+      "destination": {
+        "service": "whatsapp"
+      }
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "cms"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "frontend"
+      }
+    }
   ],
   "schedules": {
-    "daily-menu": { "schedule": "*/15 * * * *", "path": "/api/cron/daily", "requestMethod": "GET" }
+    "daily-menu": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/cron/daily",
+      "requestMethod": "GET"
+    }
   }
 }

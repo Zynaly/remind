@@ -13,7 +13,7 @@
 | `docker-compose.yml` | Local stack |
 | `vercel.json` | Production services, routing and schedule |
 
-The four services are separate containers built from one backend image. They share one PostgreSQL database.
+The four services are separate containers with the same code. Vercel builds each from its own `backend/Dockerfile.<service>`; keep those in step with `backend/Dockerfile`, which Docker Compose uses. They share one PostgreSQL database.
 
 ## Run locally
 
