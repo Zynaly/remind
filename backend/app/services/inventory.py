@@ -7,8 +7,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..core import engine, grocery
+from ..core.settings import local_today
 from ..db import get_db
-from ..models import DailyMenu, Item, RecipeIngredient
+from ..models import DailyMenu, Item, PackItem, RecipeIngredient
 from ..security import require_admin
 from ..web import create_app
 
@@ -70,6 +71,53 @@ def delete_item(item_id: int, db: Session = Depends(get_db)):
     db.commit()
 
 
+class PackIn(BaseModel):
+    pack_size: float = Field(gt=0, le=1_000_000)
+    packs: int = Field(1, ge=1, le=100)
+    lasts_days: int = Field(0, ge=0, le=365)
+    short: bool = False
+
+
+def pack_view(p: PackItem, today: date) -> dict:
+    days_left = None
+    if p.lasts_days and p.refilled_on:
+        days_left = p.lasts_days * p.packs - (today - p.refilled_on).days
+    return {k: getattr(p, k) for k in PackIn.model_fields} | {
+        "item_id": p.item_id, "name": p.item.name, "unit": p.item.base_unit,
+        "refilled_on": p.refilled_on, "days_left": days_left}
+
+
+@api.get("/inventory/packs")
+def packs(db: Session = Depends(get_db)):
+    rows = db.scalars(select(PackItem).join(PackItem.item).order_by(Item.name)).all()
+    today = local_today(db)
+    return [pack_view(p, today) for p in rows]
+
+
+@api.put("/inventory/{item_id}/pack")
+def save_pack(item_id: int, body: PackIn, db: Session = Depends(get_db)):
+    item = _item(db, item_id)
+    pack = db.get(PackItem, item_id)
+    if pack is None:
+        pack = PackItem(item=item, refilled_on=local_today(db))
+        db.add(pack)
+    if pack.short != body.short:
+        grocery.log(db, "inventory", f"{item.name} marked {'finished' if body.short else 'available'}")
+        pack.sent_for = None
+    for key, value in body.model_dump().items():
+        setattr(pack, key, value)
+    db.commit()
+    return pack_view(pack, local_today(db))
+
+
+@api.delete("/inventory/{item_id}/pack", status_code=204)
+def delete_pack(item_id: int, db: Session = Depends(get_db)):
+    pack = db.get(PackItem, item_id)
+    if pack:
+        db.delete(pack)
+        db.commit()
+
+
 def _menu(db: Session, menu_id: int) -> DailyMenu:
     menu = db.get(DailyMenu, menu_id)
     if not menu:
@@ -104,6 +152,20 @@ class Extra(BaseModel):
 def add(menu_id: int, body: Extra, db: Session = Depends(get_db)):
     menu = _menu(db, menu_id)
     grocery.add_extra(db, menu, _item(db, body.item_id), body.quantity)
+    db.commit()
+    return grocery.shopping_list(db, menu)
+
+
+class Quantity(BaseModel):
+    item_id: int
+    quantity: float = Field(ge=0, le=1_000_000)
+    unit: str
+
+
+@api.post("/grocery-list/{menu_id}/set")
+def set_quantity(menu_id: int, body: Quantity, db: Session = Depends(get_db)):
+    menu, item = _menu(db, menu_id), _item(db, body.item_id)
+    grocery.set_quantity(db, menu, item, engine.to_base(body.quantity, body.unit, item.base_unit))
     db.commit()
     return grocery.shopping_list(db, menu)
 

@@ -19,7 +19,7 @@ export interface Menu {
 }
 export interface Line {
   item_id: number; name: string; unit: Unit; required: number; available: number; extra: number;
-  to_buy: number; removed: boolean; purchased: number; estimated_cost: number | null;
+  to_buy: number; removed: boolean; pack: boolean; purchased: number; estimated_cost: number | null;
 }
 export interface Shopping {
   menu_id: number; menu_date: string; dish: string; cooked: boolean; lines: Line[];

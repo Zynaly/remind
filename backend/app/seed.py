@@ -2,11 +2,11 @@
 
     python -m app.seed
 """
-from sqlalchemy import select, text
+from sqlalchemy import inspect, select, text
 
 from .core.settings import AppSettings, save_settings
 from .db import get_engine, new_session
-from .models import Base, Category, Item, Recipe, RecipeIngredient, ScheduleDay, Setting, User
+from .models import Base, Category, Item, PackItem, Recipe, RecipeIngredient, ScheduleDay, Setting, User
 
 # name: (base unit, rough PKR estimate, per this many base units). Edit in the CMS.
 ITEMS = {
@@ -23,6 +23,13 @@ ITEMS = {
 CATEGORIES = ["Vegetables", "Daal chana or moong", "Simple chicken", "Rice + vegetables", "Beans", "Chicken karahi"]
 WEEK = ["Vegetables", "Daal chana or moong", "Vegetables", "Simple chicken", "Rice + vegetables",
         "Beans", "Chicken karahi"]
+# Long-lasting items: name: (one pack in base units, days a pack lasts). Edit on the Stock-up page.
+PACKS = {
+    "Cooking oil": (1000, 10), "Salt": (800, 45), "Red chilli powder": (200, 25), "Turmeric": (100, 25),
+    "Cumin": (100, 30), "Garam masala": (100, 45), "Black pepper": (100, 60), "Wheat flour": (10000, 16),
+    "Basmati rice": (5000, 30), "Chana daal": (1000, 30), "Moong daal": (1000, 30), "Lobia": (1000, 30),
+    "Kala chana": (1000, 30), "Onion": (2000, 8),
+}
 # Quantities are for 4 people.
 BASE = {"Onion": 250, "Tomato": 250, "Cooking oil": 90, "Salt": 15, "Red chilli powder": 8,
         "Turmeric": 4, "Ginger": 15, "Garlic": 15}
@@ -59,6 +66,7 @@ RECIPES = {
 
 def seed() -> None:
     engine = get_engine()
+    new_pack_table = not inspect(engine).has_table(PackItem.__tablename__)
     Base.metadata.create_all(engine)
     if engine.dialect.name == "postgresql":
         # Supabase exposes the public schema over its REST API; RLS with no policies
@@ -84,6 +92,12 @@ def seed() -> None:
                         for i, q in {**BASE, **own}.items()]))
             db.add_all(ScheduleDay(weekday=d, category_id=cats[c].id) for d, c in enumerate(WEEK))
         db.commit()
+    if new_pack_table:  # defaults once only, so removing one on the Stock-up page sticks
+        with new_session() as db:
+            for item in db.scalars(select(Item).where(Item.name.in_(PACKS))):
+                size, days = PACKS[item.name]
+                db.add(PackItem(item_id=item.id, pack_size=size, lasts_days=days))
+            db.commit()
     with new_session() as db:
         if not db.scalar(select(User.id).limit(1)):
             print("No admin account yet. Run: python -m app.create_admin")

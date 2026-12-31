@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import new_session
-from ..models import Category, DailyEssential, Item, Recipe, RecipeIngredient, ScheduleDay
+from ..models import Category, DailyEssential, Item, PackItem, Recipe, RecipeIngredient, ScheduleDay
 from . import engine, gemini, grocery, planning
 from .errors import DomainError
 from .settings import AppSettings, apply_settings, load_settings, local_today
@@ -59,6 +59,9 @@ def get_overview(db):
                     for r in db.scalars(select(Recipe).order_by(Recipe.name))],
         "items": [{"name": i.name, "unit": i.base_unit, "in_stock": i.quantity}
                   for i in db.scalars(select(Item).order_by(Item.name))],
+        "long_lasting_items": [{"item": p.item.name, "finished": p.short,
+                                "buys": engine.fmt(p.pack_size * p.packs, p.item.base_unit)}
+                               for p in db.scalars(select(PackItem))],
         "daily_essentials": [{"item": e.item.name, "quantity": e.quantity, "unit": e.item.base_unit}
                              for e in db.scalars(select(DailyEssential))],
         "settings": settings.model_dump(include={
@@ -210,6 +213,56 @@ def set_stock(db, item: str, quantity: float, unit: str, mode: str = "set"):
             "cards": [card("item", row.name, engine.fmt(row.quantity, row.base_unit))]}
 
 
+def set_item_finished(db, item: str, finished: bool = True):
+    row = _by_name(db, Item, item, "Item")
+    pack = db.get(PackItem, row.id)
+    if pack is None:
+        raise DomainError(f"{row.name} is not a long-lasting item. Add it on the Stock-up page first.")
+    pack.short, pack.sent_for = finished, None
+    size = engine.fmt(pack.pack_size * pack.packs, row.base_unit)
+    return {"done": f"{row.name}: finished, the next message will ask for {size}" if finished
+            else f"{row.name}: marked available", "cards": [card("item", row.name, size)]}
+
+
+def set_grocery_quantity(db, item: str, quantity: float, unit: str, date: str = ""):
+    if not 0 <= quantity <= 1_000_000:
+        raise DomainError("Bad quantity")
+    day = _date(date) if date else grocery.tomorrow(db)
+    menu = grocery.menu_for(db, day)
+    if not menu:
+        raise DomainError("No menu is planned for that date, so there is no list yet")
+    row = _item_or_new(db, item, unit)
+    base = engine.to_base(quantity, unit, row.base_unit)
+    grocery.set_quantity(db, menu, row, base)
+    text = engine.fmt(base, row.base_unit)
+    return {"done": f"Grocery list for {day:%a %d %b}: {row.name} {text}", "cards": [card("item", row.name, text)]}
+
+
+def save_stock_up_item(db, item: str, pack_quantity: float = 0, unit: str = "", packs: int = 0,
+                       lasts_days: int = -1, remove: bool = False):
+    row = _item_or_new(db, item, unit)
+    pack = db.get(PackItem, row.id)
+    if remove:
+        if pack:
+            db.delete(pack)
+        return {"done": f"{row.name} is no longer a stock-up item"}
+    if pack is None:
+        if not pack_quantity:
+            raise DomainError("Say how big one pack is, e.g. 2 kg")
+        pack = PackItem(item=row, pack_size=0, packs=1, lasts_days=0, refilled_on=local_today(db))
+        db.add(pack)
+    if pack_quantity:
+        pack.pack_size = engine.to_base(pack_quantity, unit, row.base_unit)
+    if packs:
+        pack.packs = int(packs)
+    if lasts_days >= 0:
+        pack.lasts_days = int(lasts_days)
+    if not (0 < pack.pack_size <= 1_000_000 and 1 <= pack.packs <= 100 and 0 <= pack.lasts_days <= 365):
+        raise DomainError("Pack size, count or days is out of range")
+    size = engine.fmt(pack.pack_size, row.base_unit)
+    return {"done": f"Stock-up item: {row.name}, {pack.packs} x {size}", "cards": [card("item", row.name, size)]}
+
+
 def set_price(db, item: str, price_pkr: float, per_quantity: float, unit: str):
     if not (0 <= price_pkr <= 1_000_000 and 0 < per_quantity <= 1_000_000):
         raise DomainError("Bad price")
@@ -286,6 +339,13 @@ TOOLS = dict([
           ["item", "quantity", "unit"], item=S, quantity=N, unit=UNIT),
     _tool(set_stock, "Record what is in the kitchen", ["item", "quantity", "unit"], item=S, quantity=N, unit=UNIT,
           mode={"type": "STRING", "enum": ["set", "add"]}),
+    _tool(set_item_finished, "A long-lasting item (oil, salt, flour...) has run out or is running short, "
+          "so the next message lists it. finished=false undoes that.", ["item"], item=S, finished=B),
+    _tool(set_grocery_quantity, "Change how much of an item the grocery list of a date asks for (default tomorrow). "
+          "0 takes it off.", ["item", "quantity", "unit"], item=S, quantity=N, unit=UNIT, date=S),
+    _tool(save_stock_up_item, "Add or edit a long-lasting item bought by the pack: one pack's size, how many "
+          "packs, how many days a pack lasts. remove=true turns it back into a normal item.", ["item"], item=S,
+          pack_quantity=N, unit=UNIT, packs={"type": "INTEGER"}, lasts_days={"type": "INTEGER"}, remove=B),
     _tool(set_price, "Update an estimated price", ["item", "price_pkr", "per_quantity", "unit"],
           item=S, price_pkr=N, per_quantity=N, unit=UNIT),
     _tool(set_food_dislikes, "Record foods the household dislikes or will not eat (disliked=false to allow again). "

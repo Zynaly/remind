@@ -29,6 +29,8 @@ def send_now(db: Session, generate: Callable[..., None]) -> dict:
     menu = grocery.menu_for(db, day)
     results = [_deliver(db, phone, menu, settings) for phone in settings.recipients]
     sent, failed = sum(results), len(results) - sum(results)
+    if sent:
+        grocery.packs_sent(db, menu)
     grocery.log(db, "notification", f"{day}: sent by admin, {sent} sent, {failed} failed")
     db.commit()
     return {"status": "done", "sent": sent, "failed": failed}
@@ -68,6 +70,8 @@ def run_daily(db: Session, generate: Callable[..., None]) -> dict:
         note.status = "sent" if ok else "failed"
         sent, failed = sent + ok, failed + (not ok)
         db.commit()
+    if sent:
+        grocery.packs_sent(db, menu)
     if sent or failed:
         grocery.log(db, "notification", f"{day}: {sent} sent, {failed} failed")
         db.commit()

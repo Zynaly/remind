@@ -161,3 +161,16 @@ class Secret(Base):
     name: Mapped[str] = mapped_column(String(50), primary_key=True)
     value: Mapped[str] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
+
+
+class PackItem(Base):
+    """Long-lasting items (oil, salt, flour...): bought as whole packs, and only when marked finished."""
+    __tablename__ = "pack_items"
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), primary_key=True)
+    pack_size: Mapped[float]                            # one pack, in the item's base unit
+    packs: Mapped[int] = mapped_column(default=1)       # how many to buy next time
+    lasts_days: Mapped[int] = mapped_column(default=0)  # how long one pack lasts; 0 = not set
+    short: Mapped[bool] = mapped_column(default=False)
+    sent_for: Mapped[date | None]                       # menu date of the message that listed it
+    refilled_on: Mapped[date | None]
+    item: Mapped[Item] = relationship(lazy="joined")

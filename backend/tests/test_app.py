@@ -74,7 +74,7 @@ def test_menu_to_purchase_to_cooked(auth):
 
         lines = grocery.shopping_list(db, m)["lines"]
         for line in lines:
-            assert line["to_buy"] == engine.shortage(line["required"], line["available"])
+            assert line["to_buy"] == (0 if line["pack"] else engine.shortage(line["required"], line["available"]))
         assert grocery.mark_purchased(db, m)
         assert grocery.mark_purchased(db, m) == []  # repeating adds nothing
         db.commit()
@@ -183,3 +183,30 @@ def test_disliked_foods_match_plurals():
     recipe = NS(ingredients=[NS(item=NS(name=n)) for n in ("Tomato", "Okra", "Salt")])
     assert disliked_in(recipe, AppSettings(excluded_ingredients=["tomatoes", "okra "])) == ["Tomato", "Okra"]
     assert disliked_in(recipe, AppSettings()) == []
+
+
+def test_long_lasting_items_are_bought_only_when_finished_and_reset_after_sending():
+    from app.models import Item, PackItem
+
+    with new_session() as db:
+        day = date.today() + timedelta(days=40)
+        menu_row = planning.generate(db, day)
+        oil = db.query(Item).filter_by(name="Cooking oil").one()
+
+        def oil_to_buy(m):
+            return sum(l["to_buy"] for l in grocery.shopping_list(db, m)["lines"] if l["item_id"] == oil.id)
+
+        assert oil_to_buy(menu_row) == 0  # recipes never buy it by the millilitre
+        pack = db.get(PackItem, oil.id)
+        pack.short, pack.packs = True, 2
+        db.flush()
+        assert oil_to_buy(menu_row) == 2000
+        grocery.packs_sent(db, menu_row)
+        db.flush()
+        assert pack.short is False
+        assert oil_to_buy(menu_row) == 2000  # resending the same day shows the same list
+        assert oil_to_buy(planning.generate(db, day + timedelta(days=1))) == 0
+        for wanted in (500, 0, 3000):  # the list can be edited down, off and up
+            grocery.set_quantity(db, menu_row, oil, wanted)
+            assert oil_to_buy(menu_row) == wanted
+        db.rollback()
