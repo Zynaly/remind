@@ -313,7 +313,9 @@ class EmailSetup(BaseModel):
 def save_email(body: EmailSetup, db: Session = Depends(get_db)):
     password = body.app_password.replace(" ", "")  # Google shows it in groups of four
     mailer.send(body.sender, password, body.sender, "Mess Assistant email is working",
-                f"Login details and password links will be sent from this address.\n\n{body.app_url}\n")
+                f"Login details and password links will be sent from this address.\n\n{body.app_url}\n",
+                mailer.render(body.app_url, "Email is working", "Login details and password links will be sent from this address.",
+                              "Open Mess Assistant", body.app_url, "Nothing else to do."))
     for name, value in (("smtp_sender", body.sender), ("smtp_password", password), ("app_url", body.app_url)):
         secret_store.put(db, name, value)
     grocery.log(db, "settings", "Email sending set up")

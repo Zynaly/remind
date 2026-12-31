@@ -42,7 +42,10 @@ def request_reset(db: Session, email: str) -> None:
     try:  # the token is after "#", so it never reaches server logs
         mailer.send(sender, password, email, "Reset your Mess Assistant password",
                     f"Open this link to choose a new password. It works once, for 30 minutes:\n\n"
-                    f"{url}/reset#{token}\n\nIf you did not ask for this, ignore this email.\n")
+                    f"{url}/reset#{token}\n\nIf you did not ask for this, ignore this email.\n",
+                    mailer.render(url, "Reset your password", "Press the button to choose a new password.",
+                                  "Choose a new password", f"{url}/reset#{token}",
+                                  "The link works once, for 30 minutes. If you did not ask for this, ignore this email."))
     except DomainError as e:
         db.rollback()
         grocery.log(db, "email", f"Password reset email failed: {e}")

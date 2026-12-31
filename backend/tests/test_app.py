@@ -415,7 +415,8 @@ def test_login_email_and_password_reset(auth, monkeypatch):
 
     added = web.post("/api/members", headers=auth, json={"name": "Ali", "email": "ali@test.local"}).json()
     assert added["emailed"] and sent[-1]["To"] == "ali@test.local"
-    first = sent[-1].get_content().split("Password: ")[1].split()[0]
+    assert "Sign in and vote" in sent[-1].get_body(("html",)).get_content()
+    first = sent[-1].get_body(("plain",)).get_content().split("Password: ")[1].split()[0]
     login = lambda password: web.post("/api/auth/login", json={"email": "ali@test.local", "password": password})
     member = {"Authorization": f"Bearer {login(first).json()['token']}"}
 
@@ -430,7 +431,7 @@ def test_login_email_and_password_reset(auth, monkeypatch):
     assert web.post("/api/auth/forgot", json={"email": "ali@test.local"}).status_code == 200
     web.post("/api/auth/forgot", json={"email": "ali@test.local"})  # too soon: no second email
     assert len(sent) == count + 1
-    token = sent[-1].get_content().split("https://mess.test/reset#")[1].split()[0]
+    token = sent[-1].get_body(("plain",)).get_content().split("https://mess.test/reset#")[1].split()[0]
     new = {"token": token, "password": "after-forgetting"}
     assert web.post("/api/auth/reset", json=new).status_code == 200
     assert web.post("/api/auth/reset", json=new).status_code == 400  # single use
