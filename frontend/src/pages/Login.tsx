@@ -7,11 +7,19 @@ import { Button, Field, Photo, Status, useAction } from "../ui";
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [forgot, setForgot] = useState(false);
+  const [notice, setNotice] = useState("");
   const { busy, error, run } = useAction();
   const navigate = useNavigate();
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    setNotice("");
     run(async () => {
+      if (forgot) {
+        await api("/auth/forgot", "POST", { email });
+        setNotice("If that email has an account, a reset link is on its way. Check spam too.");
+        return;
+      }
       const r = await api("/auth/login", "POST", { email, password });
       token.set(r.token);
       token.setRole(r.role);
@@ -33,13 +41,16 @@ export default function Login() {
         <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-4">
           <div>
             <Photo src="/photos/thali.webp" className="mb-3 h-16 w-16 rounded-full lg:hidden" />
-            <h2 className="text-3xl font-bold">Welcome back</h2>
-            <p className="mt-1 text-sm text-slate-500">Sign in to manage your mess.</p>
+            <h2 className="text-3xl font-bold">{forgot ? "Forgot password" : "Welcome back"}</h2>
+            <p className="mt-1 text-sm text-slate-500">{forgot ? "We will email you a link to choose a new one." : "Sign in to manage your mess."}</p>
           </div>
-          <Status error={error} />
+          <Status error={error} notice={notice} />
           <Field label="Email"><input type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-          <Field label="Password"><input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
-          <Button type="submit" disabled={busy} className="py-3">{busy ? "Signing in…" : "Sign in"}</Button>
+          {!forgot && <Field label="Password"><input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>}
+          <Button type="submit" disabled={busy} className="py-3">{forgot ? (busy ? "Sending…" : "Email me a link") : (busy ? "Signing in…" : "Sign in")}</Button>
+          <button type="button" className="text-sm font-semibold text-brand-700" onClick={() => { setForgot(!forgot); setNotice(""); }}>
+            {forgot ? "Back to sign in" : "Forgot password?"}
+          </button>
         </form>
       </div>
     </div>

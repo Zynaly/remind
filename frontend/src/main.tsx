@@ -1,7 +1,7 @@
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { BookOpen, CalendarDays, CircleDot, MessageCircle, History as HistoryIcon, LayoutDashboard, LogOut, Package, PackagePlus, Users, Vote as VoteIcon, Settings as SettingsIcon, ShoppingBasket } from "lucide-react";
+import { BookOpen, CalendarDays, KeyRound, CircleDot, MessageCircle, History as HistoryIcon, LayoutDashboard, LogOut, Package, PackagePlus, Users, Vote as VoteIcon, Settings as SettingsIcon, ShoppingBasket } from "lucide-react";
 import "@fontsource-variable/fraunces";
 import "@fontsource-variable/plus-jakarta-sans";
 import { token } from "./api";
@@ -22,6 +22,8 @@ import Settings from "./pages/Settings";
 import StockUp from "./pages/StockUp";
 import Roommates from "./pages/Roommates";
 import Vote from "./pages/Vote";
+import Reset from "./pages/Reset";
+import Password from "./pages/Password";
 
 const pages = [
   ["/", "Dashboard", Dashboard, LayoutDashboard], ["/vote", "Vote", Vote, VoteIcon],
@@ -32,6 +34,8 @@ const pages = [
   ["/grocery", "Grocery", Grocery, ShoppingBasket], ["/history", "History", History, HistoryIcon],
   ["/whatsapp", "WhatsApp", WhatsApp, MessageCircle], ["/settings", "Settings", Settings, SettingsIcon],
 ] as const;
+// Roommates see only these; the admin changes their password in Settings.
+const memberPages = ["/vote", "/password"];
 
 applyTheme();
 
@@ -41,7 +45,7 @@ function Layout() {
   const { pathname } = useLocation();
   if (!token.get()) return <Navigate to="/login" replace />;
   const member = token.isMember();
-  if (member && pathname !== "/vote") return <Navigate to="/vote" replace />;
+  if (member && !memberPages.includes(pathname)) return <Navigate to="/vote" replace />;
   return (
     <div className="min-h-screen md:flex">
       <aside className="sticky top-0 z-10 bg-linear-to-b from-side to-side-2 p-3 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:p-4">
@@ -58,7 +62,8 @@ function Layout() {
           </div>
         </div>
         <nav className="flex gap-1 overflow-x-auto md:min-h-0 md:flex-1 md:flex-col md:overflow-y-auto [scrollbar-width:none]">
-          {pages.filter(([path]) => !member || path === "/vote").map(([path, label, , Icon]) => (
+          {[...pages.filter(([path]) => !member || path === "/vote"),
+            ...(member ? [["/password", "Password", Password, KeyRound] as const] : [])].map(([path, label, , Icon]) => (
             <NavLink key={path} to={path} end={path === "/"} className={({ isActive }) =>
               `flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-medium transition md:[@media(max-height:760px)]:py-1.5 ${isActive
                 ? "bg-brand-600 text-white shadow-lg shadow-black/20" : "text-white/65 hover:bg-white/10 hover:text-white"}`}>
@@ -85,8 +90,10 @@ createRoot(document.getElementById("root")!).render(
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/reset" element={<Reset />} />
         <Route element={<Layout />}>
           {pages.map(([path, , Page]) => <Route key={path} path={path} element={<Page />} />)}
+          <Route path="/password" element={<Password />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

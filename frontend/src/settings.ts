@@ -7,6 +7,6 @@ export interface SettingsData {
   settings: AppSettings;
   integrations: {
     gemini: boolean; gemini_model: string; gemini_source: string; gemini_key_hint: string;
-    whatsapp_send: boolean; whatsapp_webhook: boolean;
+    whatsapp_send: boolean; whatsapp_webhook: boolean; email_sender: string;
   };
 }

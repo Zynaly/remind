@@ -1,4 +1,5 @@
 """CMS service: auth, settings, categories, schedule, recipes, dashboard."""
+import secrets
 from datetime import timedelta
 
 import httpx
@@ -9,7 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..config import get_config
-from ..core import engine, grocery, planning, proposals, secret_store, voting
+from ..core import accounts, engine, grocery, mailer, planning, proposals, secret_store, voting
 from ..core.errors import DomainError
 from ..core.planning import menu_view
 from ..core.settings import AppSettings, apply_settings, load_settings, local_today
@@ -48,10 +49,49 @@ def login(body: Login, db: Session = Depends(get_db)):
     raise HTTPException(401, "Wrong email or password")
 
 
+class Forgot(BaseModel):
+    email: str = Field(max_length=200)
+
+
+@public.post("/auth/forgot")
+def forgot_password(body: Forgot, db: Session = Depends(get_db)):
+    accounts.request_reset(db, body.email)
+    return {"ok": True}
+
+
+class Reset(BaseModel):
+    token: str = Field(min_length=20, max_length=100)
+    password: str = Field(min_length=8, max_length=200)
+
+
+@public.post("/auth/reset")
+def reset_password(body: Reset, db: Session = Depends(get_db)):
+    accounts.reset(db, body.token, body.password)
+    return {"ok": True}
+
+
 def _voter(voter: str = Depends(require_voter), db: Session = Depends(get_db)) -> str:
     if voter != "admin" and db.get(Member, int(voter)) is None:  # removed accounts stop working at once
         raise HTTPException(401, "This account no longer exists")
     return voter
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(max_length=200)
+    new_password: str = Field(min_length=8, max_length=200)
+
+
+@public.put("/auth/password")
+def change_password(body: PasswordChange, voter: str = Depends(_voter), db: Session = Depends(get_db)):
+    """For roommates; the admin changes theirs in Settings."""
+    if voter == "admin":
+        raise DomainError("Change the admin password in Settings")
+    member = db.get(Member, int(voter))
+    if not verify_password(body.current_password, member.password_hash):
+        raise DomainError("Current password is wrong", 403)
+    member.password_hash = hash_password(body.new_password)
+    db.commit()
+    return {"ok": True}
 
 
 def vote_page(db: Session, voter: str) -> dict:
@@ -154,15 +194,28 @@ def _save_member(db: Session, member: Member, body: MemberIn) -> dict:
     email = body.email.strip().lower()
     if db.scalar(select(User.id).where(User.email == email)):
         raise DomainError("That email belongs to the admin account", 409)
-    if (body.password or not member.password_hash) and len(body.password) < 8:
+    password = body.password
+    if not password and not member.password_hash and mailer.ready(db):
+        password = secrets.token_urlsafe(9)  # emailed below, never shown
+    if (password or not member.password_hash) and len(password) < 8:
         raise DomainError("The password needs at least 8 characters")
     member.name, member.email = body.name.strip(), email
-    if body.password:
-        member.password_hash = hash_password(body.password)
+    if password:
+        member.password_hash = hash_password(password)
     db.add(member)
     grocery.log(db, "members", f"Roommate saved: {member.name}")
     db.commit()
-    return _member_view(member)
+    result = {**_member_view(member), "emailed": False, "email_error": ""}
+    if password:  # a new or changed password is worth telling them about
+        if not mailer.ready(db):
+            result["email_error"] = "Email is not set up in Settings, so tell them the password yourself."
+        else:
+            try:
+                mailer.send_login(db, member.name, member.email, password)
+                result["emailed"] = True
+            except DomainError as e:  # the account is saved either way
+                result["email_error"] = str(e)
+    return result
 
 
 @api.get("/members")
@@ -210,6 +263,7 @@ def get_settings(db: Session = Depends(get_db)):
         "integrations": {
             "gemini": bool(key), "gemini_model": load_settings(db).gemini_model or c.gemini_model,
             "gemini_source": "dashboard" if stored else "server", "gemini_key_hint": key[-4:] if key else "",
+            "email_sender": mailer.config(db)[0] if mailer.ready(db) else "",
             "whatsapp_send": bool(c.wa_token and c.wa_phone_id),
             "whatsapp_webhook": bool(c.wa_verify_token and c.wa_app_secret),
         },
@@ -247,6 +301,32 @@ def remove_gemini_key(db: Session = Depends(get_db)):
     if row := db.get(Secret, "gemini_api_key"):
         db.delete(row)
         db.commit()
+
+
+class EmailSetup(BaseModel):
+    sender: str = Field(max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    app_password: str = Field(min_length=16, max_length=40)
+    app_url: str = Field(max_length=200, pattern=r"^https?://[^/\s]+$")  # the links in emails point here
+
+
+@api.put("/integrations/email")
+def save_email(body: EmailSetup, db: Session = Depends(get_db)):
+    password = body.app_password.replace(" ", "")  # Google shows it in groups of four
+    mailer.send(body.sender, password, body.sender, "Mess Assistant email is working",
+                f"Login details and password links will be sent from this address.\n\n{body.app_url}\n")
+    for name, value in (("smtp_sender", body.sender), ("smtp_password", password), ("app_url", body.app_url)):
+        secret_store.put(db, name, value)
+    grocery.log(db, "settings", "Email sending set up")
+    db.commit()
+    return {"ok": True}
+
+
+@api.delete("/integrations/email", status_code=204)
+def remove_email(db: Session = Depends(get_db)):
+    for name in ("smtp_sender", "smtp_password", "app_url"):
+        if row := db.get(Secret, name):
+            db.delete(row)
+    db.commit()
 
 
 class AccountIn(BaseModel):

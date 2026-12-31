@@ -213,3 +213,11 @@ class Proposal(Base):
     recipe_id: Mapped[int] = mapped_column(ForeignKey("recipes.id", ondelete="CASCADE"), primary_key=True)
     suggested_by: Mapped[str] = mapped_column(String(60))
     ingredients: Mapped[list] = mapped_column(JSON)  # for 4 people; becomes recipe rows when it wins
+
+
+class PasswordReset(Base):
+    """A pending "forgot password" link."""
+    __tablename__ = "password_resets"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    email: Mapped[str] = mapped_column(String(200))
+    expires_at: Mapped[datetime]

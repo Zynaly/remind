@@ -9,12 +9,15 @@ export default function Roommates() {
   const { data, error, loading, reload } = useFetch<Member[]>("/members");
   const action = useAction();
   const [draft, setDraft] = useState(EMPTY);
+  const [mail, setMail] = useState("");
 
   const save = (e: FormEvent) => {
     e.preventDefault();
     const { id, ...body } = draft;
+    setMail("");
     action.run(async () => {
-      await api(id ? `/members/${id}` : "/members", id ? "PUT" : "POST", body);
+      const r = await api(id ? `/members/${id}` : "/members", id ? "PUT" : "POST", body);
+      setMail(r.emailed ? `Login details emailed to ${r.email}.` : r.email_error);
       setDraft(EMPTY);
       await reload();
     }, "Saved");
@@ -24,14 +27,14 @@ export default function Roommates() {
 
   return (
     <>
-      <Title sub="Who can sign in and vote. They see only the voting page.">Roommates</Title>
-      <Status error={error || action.error} notice={action.notice} loading={loading} />
+      <Title sub="Who can sign in and vote. Their login details are emailed to them once email is set up in Settings.">Roommates</Title>
+      <Status error={error || action.error} notice={action.notice && `${action.notice}. ${mail}`} loading={loading} />
       <Card title={draft.id ? `Edit ${draft.name}` : "Add a roommate"}>
         <form onSubmit={save} className="grid gap-3 md:grid-cols-4">
           <Field label="Name"><input required maxLength={60} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
           <Field label="Email"><input type="email" required autoComplete="off" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} /></Field>
-          <Field label={draft.id ? "New password (blank = keep)" : "Password (8 or more)"}>
-            <input type="password" autoComplete="new-password" minLength={8} required={!draft.id} value={draft.password} onChange={(e) => setDraft({ ...draft, password: e.target.value })} />
+          <Field label={draft.id ? "New password (blank = keep)" : "Password (blank = make one)"}>
+            <input type="password" autoComplete="new-password" minLength={8} value={draft.password} onChange={(e) => setDraft({ ...draft, password: e.target.value })} />
           </Field>
           <div className="flex items-end gap-2">
             <Button type="submit" disabled={action.busy}>{draft.id ? "Save" : "Add"}</Button>

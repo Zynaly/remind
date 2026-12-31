@@ -48,6 +48,7 @@ export default function Settings() {
         </form>
       )}
       {data && <GeminiKey data={data} reload={reload} />}
+      {data && <EmailSetup sender={data.integrations.email_sender} reload={reload} />}
       <Account />
     </>
   );
@@ -121,6 +122,35 @@ function GeminiKey({ data, reload }: { data: SettingsData; reload: () => Promise
         <Button type="submit" disabled={action.busy}>Update key</Button>
         {i.gemini_source === "dashboard" && <Button variant="danger" disabled={action.busy}
           onClick={() => confirm("Remove the saved key?") && action.run(async () => { await api("/integrations/gemini", "DELETE"); await reload(); }, "Removed")}>Remove</Button>}
+      </form>
+    </Card>
+  );
+}
+
+function EmailSetup({ sender, reload }: { sender: string; reload: () => Promise<void> }) {
+  const [address, setAddress] = useState("");
+  const [password, setPassword] = useState("");
+  const action = useAction();
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    action.run(async () => {
+      await api("/integrations/email", "PUT", { sender: address.trim(), app_password: password.trim(), app_url: location.origin });
+      setPassword(""); await reload();
+    }, "Saved. A test email was sent to that address.");
+  };
+  return (
+    <Card title="Email for login details and password resets">
+      <Status error={action.error} notice={action.notice} />
+      <p className="mb-3 text-sm text-slate-500">
+        {sender ? `Sending from ${sender}. ` : "Not set up. "}
+        Use a Gmail address and a Google <a className="font-semibold text-brand-700 underline" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">app password</a> (needs 2-Step Verification), not your normal password. Save this on your live site, because emailed links open the site you save it from.
+      </p>
+      <form onSubmit={submit} className="flex flex-wrap gap-2">
+        <input aria-label="Gmail address" type="email" required className="min-w-56 flex-1" placeholder="Gmail address" value={address} onChange={(e) => setAddress(e.target.value)} />
+        <input aria-label="Gmail app password" type="password" autoComplete="off" required minLength={16} className="min-w-56 flex-1" placeholder="16-letter app password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Button type="submit" disabled={action.busy}>{action.busy ? "Checking…" : "Save and test"}</Button>
+        {sender && <Button variant="danger" disabled={action.busy}
+          onClick={() => confirm("Stop sending emails?") && action.run(async () => { await api("/integrations/email", "DELETE"); await reload(); }, "Removed")}>Remove</Button>}
       </form>
     </Card>
   );

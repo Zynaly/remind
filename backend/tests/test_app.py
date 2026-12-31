@@ -401,3 +401,39 @@ def test_voting_is_open_from_midnight_to_four_pm(monkeypatch):
     for clock, closed in [("00:00", False), ("15:59", False), ("16:00", True), ("23:59", True)]:
         monkeypatch.setattr(voting, "local_now", lambda _, c=clock: datetime.fromisoformat(f"2027-01-01T{c}"))
         assert voting.is_closed(AppSettings()) is closed
+
+
+def test_login_email_and_password_reset(auth, monkeypatch):
+    from app.core import mailer
+    sent = []
+    monkeypatch.setattr(mailer, "_deliver", lambda sender, password, message: sent.append(message))
+    web = TestClient(cms.app)
+    assert web.post("/api/auth/forgot", json={"email": "x@test.local"}).status_code == 503  # not set up
+    setup = {"sender": "mess@test.local", "app_password": "abcd efgh ijkl mnop", "app_url": "https://mess.test"}
+    assert web.put("/api/integrations/email", json=setup).status_code == 401
+    assert web.put("/api/integrations/email", headers=auth, json=setup).status_code == 200
+
+    added = web.post("/api/members", headers=auth, json={"name": "Ali", "email": "ali@test.local"}).json()
+    assert added["emailed"] and sent[-1]["To"] == "ali@test.local"
+    first = sent[-1].get_content().split("Password: ")[1].split()[0]
+    login = lambda password: web.post("/api/auth/login", json={"email": "ali@test.local", "password": password})
+    member = {"Authorization": f"Bearer {login(first).json()['token']}"}
+
+    change = {"current_password": "wrong-password", "new_password": "chosen-by-ali"}
+    assert web.put("/api/auth/password", headers=member, json=change).status_code == 403
+    assert web.put("/api/auth/password", headers=member, json={**change, "current_password": first}).status_code == 200
+    assert login("chosen-by-ali").status_code == 200
+
+    count = len(sent)
+    assert web.post("/api/auth/forgot", json={"email": "nobody@test.local"}).status_code == 200
+    assert len(sent) == count
+    assert web.post("/api/auth/forgot", json={"email": "ali@test.local"}).status_code == 200
+    web.post("/api/auth/forgot", json={"email": "ali@test.local"})  # too soon: no second email
+    assert len(sent) == count + 1
+    token = sent[-1].get_content().split("https://mess.test/reset#")[1].split()[0]
+    new = {"token": token, "password": "after-forgetting"}
+    assert web.post("/api/auth/reset", json=new).status_code == 200
+    assert web.post("/api/auth/reset", json=new).status_code == 400  # single use
+    assert login("after-forgetting").status_code == 200 and login("chosen-by-ali").status_code == 401
+    web.delete(f"/api/members/{added['id']}", headers=auth)
+    web.delete("/api/integrations/email", headers=auth)
