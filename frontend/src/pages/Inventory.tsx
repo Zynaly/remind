@@ -1,8 +1,8 @@
 import { FormEvent, useState } from "react";
 import { api } from "../api";
-import { itemIcon } from "../food";
+import { itemPhoto } from "../food";
 import { fmt, Item } from "../types";
-import { Button, Card, Field, Status, Table, Title, useAction, useFetch } from "../ui";
+import { Button, Card, Field, Photo, Status, Table, Title, useAction, useFetch } from "../ui";
 
 type Draft = Omit<Item, "id" | "low"> & { id?: number };
 const EMPTY: Draft = { name: "", base_unit: "g", quantity: 0, low_stock_threshold: 0, purchased_on: null, price_pkr: null, price_quantity: 1000 };
@@ -63,7 +63,7 @@ export default function Inventory() {
         <Table head={["Item", "Available", "Estimated price", "Purchased", ""]}>
           {data?.filter((i) => i.name.toLowerCase().includes(search.toLowerCase())).map((i) => (
             <tr key={i.id}>
-              <td className="font-semibold"><span className="mr-3 inline-grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-lg">{itemIcon(i.name)}</span>{i.name}{i.low && <span className="ml-2 rounded bg-amber-500/15 px-2 py-0.5 text-xs text-amber-600">low</span>}</td>
+              <td className="font-semibold"><Photo src={itemPhoto(i.name)} className="mr-3 inline-block h-11 w-11 rounded-xl align-middle" />{i.name}{i.low && <span className="ml-2 rounded bg-amber-500/15 px-2 py-0.5 text-xs text-amber-600">low</span>}</td>
               <td>{fmt(i.quantity, i.base_unit)}</td>
               <td>{i.price_pkr != null && i.price_quantity ? `PKR ${i.price_pkr} / ${fmt(i.price_quantity, i.base_unit)}` : "—"}</td>
               <td>{i.purchased_on ?? "—"}</td>

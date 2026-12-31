@@ -1,8 +1,8 @@
 import { FormEvent, useState } from "react";
 import { api } from "../api";
-import { dishIcon, itemIcon } from "../food";
+import { dishPhoto, itemPhoto } from "../food";
 import { Category, Item, Recipe } from "../types";
-import { Button, Card, Chip, Field, Status, Title, useAction, useFetch } from "../ui";
+import { Button, Card, Chip, Field, Photo, Status, Title, useAction, useFetch } from "../ui";
 
 const UNITS = { g: ["g", "kg"], ml: ["ml", "l", "tsp", "tbsp", "cup"], pcs: ["pcs", "dozen"] };
 type Draft = Pick<Recipe, "name" | "category_id" | "servings" | "instructions" | "active" | "ingredients"> & { id?: number };
@@ -85,13 +85,13 @@ export default function Recipes() {
       </div>
       <div className="grid gap-x-5 md:grid-cols-2">
         {recipes.data?.filter((r) => !filter || r.category_id === filter).map((r) => (
-          <Card key={r.id} title={<><span className="mr-2 text-2xl">{dishIcon(r.name)}</span>{r.name}{!r.active && <span className="ml-2 text-xs text-slate-400">inactive</span>}</>}
+          <Card key={r.id} title={<span className="flex items-center gap-3"><Photo src={dishPhoto(r.name)} className="h-16 w-16 rounded-2xl" />{r.name}{!r.active && <span className="ml-2 text-xs text-slate-400">inactive</span>}</span>}
             actions={<>
               <Button variant="plain" onClick={() => { setDraft({ ...r }); scrollTo(0, 0); }}>Edit</Button>
               <Button variant="danger" disabled={action.busy} onClick={() => remove(r)}>Delete</Button>
             </>}>
             <p className="mb-2 text-sm text-slate-500">{r.category} · scaled for {r.household_size} people</p>
-            <div className="flex flex-wrap gap-1.5">{r.ingredients.map((g) => <Chip key={g.item_id}>{itemIcon(g.name!)} {g.name} · {g.scaled}</Chip>)}</div>
+            <div className="flex flex-wrap gap-1.5">{r.ingredients.map((g) => <Chip key={g.item_id}><Photo src={itemPhoto(g.name!)} className="-ml-1.5 h-6 w-6 rounded-full" />{g.name} · {g.scaled}</Chip>)}</div>
           </Card>
         ))}
       </div>

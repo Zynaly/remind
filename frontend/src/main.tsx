@@ -36,9 +36,9 @@ function Layout() {
   return (
     <div className="min-h-screen md:flex">
       <aside className="sticky top-0 z-10 bg-linear-to-b from-side to-side-2 p-3 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:p-4">
-        <div className="mb-3 flex items-center justify-between gap-3 px-2 md:mb-8 md:mt-2 md:justify-start">
+        <div className="mb-3 flex items-center justify-between gap-3 px-2 md:mb-4 md:justify-start">
           <div className="flex items-center gap-3">
-            <span className="grid h-11 w-11 place-items-center rounded-2xl bg-white/10 text-2xl">🍲</span>
+            <img src="/photos/thali.webp" alt="" className="h-11 w-11 rounded-full object-cover ring-2 ring-white/20" />
             <span className="leading-tight text-white">
               <span className="block font-display text-lg font-bold">Mess Assistant</span>
               <span className="text-xs text-white/50">Ghar ka khana</span>
@@ -49,19 +49,18 @@ function Layout() {
         <nav className="flex gap-1 overflow-x-auto md:min-h-0 md:flex-1 md:flex-col md:overflow-y-auto md:[scrollbar-width:none]">
           {pages.map(([path, label, , Icon]) => (
             <NavLink key={path} to={path} end={path === "/"} className={({ isActive }) =>
-              `flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-medium transition ${isActive
+              `flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-medium transition md:[@media(max-height:760px)]:py-1.5 ${isActive
                 ? "bg-brand-600 text-white shadow-lg shadow-black/20" : "text-white/65 hover:bg-white/10 hover:text-white"}`}>
               <Icon size={18} />{label}
             </NavLink>
           ))}
         </nav>
         <div className="hidden space-y-4 px-2 pt-4 md:block">
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/40">Theme</p>
+          <div className="flex items-center justify-between gap-2">
             <ThemePicker />
+            <button className="flex items-center gap-1.5 text-sm text-white/60 hover:text-white"
+              onClick={() => { token.clear(); navigate("/login"); }}><LogOut size={16} />Sign out</button>
           </div>
-          <button className="flex items-center gap-2 text-sm text-white/60 hover:text-white"
-            onClick={() => { token.clear(); navigate("/login"); }}><LogOut size={16} />Sign out</button>
         </div>
       </aside>
       <main className="mx-auto w-full min-w-0 max-w-6xl p-4 pb-24 md:p-8 md:pb-24"><div key={version}><Outlet /></div></main>

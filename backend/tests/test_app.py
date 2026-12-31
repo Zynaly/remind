@@ -154,3 +154,21 @@ def test_assistant_actions_validate_and_apply(monkeypatch):
 
 def test_chat_needs_login():
     assert TestClient(menu.app).post("/api/menu/chat", json={"messages": []}).status_code == 401
+
+
+def test_manual_send_has_no_daily_limit(monkeypatch):
+    from app.core import notify, whatsapp as wa
+    from app.core.settings import load_settings, save_settings
+    sent = []
+    monkeypatch.setattr(wa, "send_text", lambda db, phone, text: sent.append(phone) or True)
+    with new_session() as db:
+        settings = load_settings(db)
+        settings.recipients, settings.notifications_enabled, settings.notification_time = ["923001234567"], True, "00:00"
+        save_settings(db, settings)
+        planning.generate(db, grocery.tomorrow(db))
+        db.commit()
+        for _ in range(3):
+            assert notify.send_now(db, None)["sent"] == 1
+        assert notify.run_daily(db, None)["sent"] == 1
+        assert notify.run_daily(db, None)["sent"] == 0  # scheduled: once only
+    assert len(sent) == 4

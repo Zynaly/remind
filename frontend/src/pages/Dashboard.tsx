@@ -2,9 +2,9 @@ import { Package, RefreshCw, Send, ShoppingBasket, Users, Wallet } from "lucide-
 import { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { dishIcon, itemIcon } from "../food";
+import { dishPhoto, itemPhoto } from "../food";
 import { Day, fmt, Line, Menu } from "../types";
-import { Button, Card, Chip, Status, Title, useAction, useFetch } from "../ui";
+import { Button, Card, Chip, Photo, Status, Title, useAction, useFetch } from "../ui";
 
 interface Data {
   today: string; household_size: number; today_menu: Menu | null; tomorrow_menu: Menu | null;
@@ -29,7 +29,6 @@ export default function Dashboard() {
     const r = await api("/whatsapp/send", "POST");
     await reload();
     if (r.failed) throw new Error(`${r.failed} message(s) failed. See the log on the WhatsApp page.`);
-    if (!r.sent) throw new Error("Nothing sent: everyone already received it, or retries are used up.");
   }, "Sent to WhatsApp");
 
   const next = data?.tomorrow_menu;
@@ -43,8 +42,8 @@ export default function Dashboard() {
       {data && (
         <>
           <section className="relative mb-5 overflow-hidden rounded-3xl bg-linear-to-br from-side to-side-2 p-6 text-white shadow-lg md:p-8">
-            <span aria-hidden className="absolute -right-4 -top-6 select-none text-[9rem] opacity-25 md:right-8 md:top-4 md:opacity-100">{dishIcon(next?.dish ?? "")}</span>
-            <div className="relative max-w-xl">
+            <Photo src={dishPhoto(next?.dish ?? "")} className="absolute -right-10 -top-10 h-48 w-48 rounded-full opacity-30 md:right-8 md:top-1/2 md:h-60 md:w-60 md:-translate-y-1/2 md:opacity-100 md:shadow-2xl md:ring-8 md:ring-white/10" />
+            <div className="relative max-w-xl md:min-h-60">
               <p className="text-xs font-bold uppercase tracking-widest text-white/50">Tomorrow's meal</p>
               <h2 className="mt-2 text-4xl font-bold">{next?.dish ?? "Not planned yet"}</h2>
               <p className="mt-2 text-sm text-white/65">{next ? `${next.category} · ${next.reason}` : "Generate a suggestion from your recipes."}</p>
@@ -54,7 +53,7 @@ export default function Dashboard() {
                 </Button>
                 <Button variant="plain" className="text-slate-900" disabled={action.busy || !next} onClick={send}><Send size={15} />Send to WhatsApp</Button>
               </div>
-              <p className="mt-5 text-sm text-white/65">Today: <span className="font-semibold text-white">{data.today_menu ? `${dishIcon(data.today_menu.dish)} ${data.today_menu.dish}` : "no menu recorded"}</span></p>
+              <p className="mt-5 text-sm text-white/65">Today: <span className="font-semibold text-white">{data.today_menu?.dish ?? "no menu recorded"}</span></p>
             </div>
           </section>
 
@@ -68,10 +67,10 @@ export default function Dashboard() {
           <Card title="This week" actions={<Link className="text-sm font-semibold text-brand-700" to="/schedule">Edit</Link>}>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
               {week.data?.map((d) => (
-                <div key={d.id} className={`rounded-2xl border p-3 text-center ${d.weekday === weekday ? "border-brand-500 bg-brand-50" : "border-slate-200"}`}>
+                <div key={d.id} className={`overflow-hidden rounded-2xl border pb-3 text-center ${d.weekday === weekday ? "border-brand-500 bg-brand-50" : "border-slate-200"}`}>
+                  <Photo src={dishPhoto(d.recipe ?? d.category)} className="mb-2 h-20 w-full" />
                   <p className="text-xs font-bold uppercase text-slate-400">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d.weekday]}</p>
-                  <p className="my-1 text-3xl">{dishIcon(d.recipe ?? d.category)}</p>
-                  <p className="text-xs font-medium">{d.recipe ?? d.category}</p>
+                  <p className="px-2 text-xs font-medium">{d.recipe ?? d.category}</p>
                 </div>
               ))}
             </div>
@@ -80,7 +79,7 @@ export default function Dashboard() {
           <div className="grid gap-x-5 lg:grid-cols-2">
             <Card title="Shopping for tomorrow" actions={<Link className="text-sm font-semibold text-brand-700" to="/grocery">Open list</Link>}>
               <div className="flex flex-wrap gap-2">
-                {data.pending.map((l) => <Chip key={l.item_id}>{itemIcon(l.name)} {l.name} · {fmt(l.to_buy, l.unit)}</Chip>)}
+                {data.pending.map((l) => <Chip key={l.item_id}><Photo src={itemPhoto(l.name)} className="-ml-1.5 h-6 w-6 rounded-full" />{l.name} · {fmt(l.to_buy, l.unit)}</Chip>)}
                 {!data.pending.length && <p className="text-sm text-slate-500">Nothing to buy 🎉</p>}
               </div>
               {data.inventory.low.length > 0 && <p className="mt-4 text-sm text-amber-600">⚠️ Low stock: {data.inventory.low.join(", ")}</p>}

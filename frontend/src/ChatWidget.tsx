@@ -1,18 +1,20 @@
-import { Bot, CheckCircle2, MessageCircle, SendHorizonal, Trash2, X } from "lucide-react";
+import { CheckCircle2, MessageCircle, SendHorizonal, Trash2, X } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import { Button, Status, useAction } from "./ui";
+import { dishPhoto, itemPhoto } from "./food";
+import { Photo, Status, useAction } from "./ui";
 
-interface Turn { role: "user" | "assistant"; text: string; actions?: string[] }
+interface FoodCard { kind: "dish" | "item"; name: string; caption: string }
+interface Turn { role: "user" | "assistant"; text: string; actions?: string[]; cards?: FoodCard[] }
 
 const SUGGESTIONS = [
-  "What is planned for this week?",
-  "Make Thursday vegetables every week",
-  "Add a recipe for masoor daal",
-  "I have 2 kg onions and 5 kg flour",
-  "Kal aloo gobi bana do",
+  { text: "What is planned for this week?", photo: "thali" },
+  { text: "Make Thursday vegetables every week", photo: "aloo-gobi" },
+  { text: "Add a recipe for masoor daal", photo: "masoor-daal" },
+  { text: "I have 2 kg onions", photo: "onion" },
 ];
 const load = (): Turn[] => JSON.parse(sessionStorage.getItem("chat") ?? "[]");
+const Avatar = () => <Photo src="/photos/thali.webp" className="h-8 w-8 rounded-full" />;
 
 /** Floating chat button and panel. onChange runs after the assistant has changed data. */
 export default function ChatWidget({ onChange }: { onChange: () => void }) {
@@ -23,7 +25,7 @@ export default function ChatWidget({ onChange }: { onChange: () => void }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     sessionStorage.setItem("chat", JSON.stringify(turns.slice(-40)));
-    end.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    end.current?.scrollIntoView({ block: "nearest" });
   }, [turns, action.busy, open]);
 
   const send = async (text: string) => {
@@ -37,66 +39,101 @@ export default function ChatWidget({ onChange }: { onChange: () => void }) {
         role: t.role,
         text: (t.actions?.length ? `${t.text}\n[Applied: ${t.actions.join("; ")}]` : t.text).slice(0, 4000),
       }));
-      const r = await api<{ reply: string; actions: string[] }>("/menu/chat", "POST", { messages });
-      setTurns([...next, { role: "assistant", text: r.reply, actions: r.actions }]);
+      const r = await api<{ reply: string; actions: string[]; cards?: FoodCard[] }>("/menu/chat", "POST", { messages });
+      setTurns([...next, { role: "assistant", text: r.reply, actions: r.actions, cards: r.cards }]);
       if (r.actions.length) onChange();
     });
     if (!ok) { setTurns(turns); setInput(text); }
   };
   const submit = (e: FormEvent) => { e.preventDefault(); send(input); };
 
-  return (
-    <>
-      {open && (
-        <section aria-label="Assistant chat" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
-          className="fixed bottom-24 right-3 z-30 flex h-[min(36rem,calc(100dvh-8rem))] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-2xl sm:right-6">
-          <header className="flex items-center gap-3 bg-linear-to-r from-side to-side-2 px-4 py-3 text-white">
-            <Bot size={22} />
-            <div className="leading-tight">
-              <h2 className="font-semibold">Mess Assistant</h2>
-              <p className="text-xs text-white/60">English or Roman Urdu</p>
-            </div>
-            <button type="button" aria-label="Close chat" className="ml-auto rounded-lg p-1 hover:bg-white/10" onClick={() => setOpen(false)}><X size={18} /></button>
-          </header>
-        <div className="flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite">
-          {!turns.length && (
-            <div className="grid h-full place-content-center gap-4 text-center">
-              <Bot size={40} className="mx-auto text-brand-600" />
-              <p className="text-sm text-slate-500">Ask me to plan menus, add dishes or update your pantry.</p>
-              <div className="flex max-w-lg flex-wrap justify-center gap-2">
-                {SUGGESTIONS.map((s) => <Button key={s} variant="plain" onClick={() => send(s)}>{s}</Button>)}
-              </div>
-            </div>
-          )}
-          {turns.map((t, i) => (
-            <div key={i} className={`flex ${t.role === "user" ? "justify-end" : "justify-start"}`}>
-              <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm ${t.role === "user" ? "bg-brand-600 text-white" : "bg-slate-100"}`}>
-                {t.text}
-                {!!t.actions?.length && (
-                  <ul className="mt-2 space-y-1 border-t border-slate-200 pt-2">
-                    {t.actions.map((a, n) => <li key={n} className="flex gap-1.5 text-xs font-semibold text-green-600"><CheckCircle2 size={14} className="shrink-0" />{a}</li>)}
-                  </ul>
-                )}
-              </div>
-            </div>
-          ))}
-          {action.busy && <p className="text-sm text-slate-500">Working on it…</p>}
-          <div ref={end} />
-        </div>
-        <div className="border-t border-slate-200 p-3">
-          <Status error={action.error} />
-          <form onSubmit={submit} className="flex gap-2">
-            <input aria-label="Message" autoFocus className="min-w-0 flex-1" placeholder="Type a message…" maxLength={2000} value={input} onChange={(e) => setInput(e.target.value)} />
-            <Button type="submit" aria-label="Send" disabled={action.busy || !input.trim()}><SendHorizonal size={16} /></Button>
-            <Button variant="plain" aria-label="Clear chat" disabled={action.busy || !turns.length} onClick={() => setTurns([])}><Trash2 size={16} /></Button>
-          </form>
-        </div>
-        </section>
-      )}
-      <button type="button" aria-label={open ? "Close chat" : "Open chat assistant"} aria-expanded={open} onClick={() => setOpen(!open)}
+  if (!open) {
+    return (
+      <button type="button" aria-label="Open chat assistant" onClick={() => setOpen(true)}
         className="fixed bottom-5 right-4 z-30 grid h-14 w-14 place-items-center rounded-full bg-brand-600 text-white shadow-xl shadow-black/25 transition hover:scale-105 sm:right-6">
-        {open ? <X size={24} /> : <MessageCircle size={26} />}
+        <MessageCircle size={26} />
       </button>
-    </>
+    );
+  }
+  return (
+    <section aria-label="Assistant chat" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+      className="fixed bottom-3 right-3 z-30 flex h-[min(40rem,calc(100dvh-1.5rem))] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-surface shadow-2xl sm:bottom-5 sm:right-6">
+      <header className="flex items-center gap-3 bg-linear-to-r from-side to-side-2 px-4 py-3 text-white">
+        <Photo src="/photos/thali.webp" className="h-10 w-10 rounded-full ring-2 ring-white/30" />
+        <div className="leading-tight">
+          <h2 className="font-semibold">Mess Assistant</h2>
+          <p className="flex items-center gap-1.5 text-xs text-white/60"><span className="h-1.5 w-1.5 rounded-full bg-green-400" />English or Roman Urdu</p>
+        </div>
+        <button type="button" aria-label="Clear chat" title="Clear chat" disabled={action.busy || !turns.length}
+          className="ml-auto rounded-lg p-2 hover:bg-white/10" onClick={() => setTurns([])}><Trash2 size={17} /></button>
+        <button type="button" aria-label="Close chat" title="Close" className="rounded-lg p-2 hover:bg-white/10" onClick={() => setOpen(false)}><X size={19} /></button>
+      </header>
+
+      <div className="flex-1 space-y-4 overflow-y-auto bg-page p-4" aria-live="polite">
+        {!turns.length && (
+          <div className="space-y-3">
+            <div className="flex items-end gap-2">
+              <Avatar />
+              <p className="rounded-2xl rounded-bl-md bg-surface px-4 py-2.5 text-sm shadow-sm">Assalam o Alaikum! Tell me what to change: menus, dishes or your pantry.</p>
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              {SUGGESTIONS.map((s) => (
+                <button key={s.text} type="button" onClick={() => send(s.text)}
+                  className="overflow-hidden rounded-2xl border border-slate-200 bg-surface text-left shadow-sm transition hover:-translate-y-0.5 hover:border-brand-500">
+                  <Photo src={`/photos/${s.photo}.webp`} className="h-20 w-full" />
+                  <span className="block p-2.5 text-xs font-semibold">{s.text}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {turns.map((t, i) => t.role === "user" ? (
+          <div key={i} className="flex justify-end">
+            <p className="max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-brand-600 px-4 py-2.5 text-sm text-white shadow-sm">{t.text}</p>
+          </div>
+        ) : (
+          <div key={i} className="flex items-end gap-2">
+            <Avatar />
+            <div className="min-w-0 max-w-[85%] space-y-2">
+              <p className="whitespace-pre-wrap rounded-2xl rounded-bl-md bg-surface px-4 py-2.5 text-sm shadow-sm">{t.text}</p>
+              {!!t.cards?.length && (
+                <ul className="flex gap-2 overflow-x-auto pb-1">
+                  {t.cards.map((c) => (
+                    <li key={c.kind + c.name} className="w-28 shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
+                      <Photo src={c.kind === "dish" ? dishPhoto(c.name) : itemPhoto(c.name)} className="h-20 w-full" />
+                      <p className="truncate px-2 pt-1.5 text-xs font-semibold" title={c.name}>{c.name}</p>
+                      <p className="truncate px-2 pb-2 text-[11px] text-slate-500">{c.caption}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!!t.actions?.length && (
+                <ul className="space-y-1 rounded-2xl border border-green-500/30 bg-green-500/10 px-3 py-2">
+                  {t.actions.map((a, n) => <li key={n} className="flex gap-1.5 text-xs font-medium text-green-600"><CheckCircle2 size={14} className="shrink-0" />{a}</li>)}
+                </ul>
+              )}
+            </div>
+          </div>
+        ))}
+        {action.busy && (
+          <div className="flex items-end gap-2" role="status" aria-label="Working on it">
+            <Avatar />
+            <div className="flex gap-1 rounded-2xl rounded-bl-md bg-surface px-4 py-3.5 shadow-sm">
+              {[0, 150, 300].map((delay) => <span key={delay} style={{ animationDelay: `${delay}ms` }} className="h-2 w-2 animate-bounce rounded-full bg-brand-500" />)}
+            </div>
+          </div>
+        )}
+        <div ref={end} />
+      </div>
+
+      <div className="border-t border-slate-200 p-3">
+        <Status error={action.error} />
+        <form onSubmit={submit} className="flex gap-2">
+          <input autoFocus aria-label="Message" className="min-w-0 flex-1 !rounded-full !px-4" placeholder="Type a message…" maxLength={2000} value={input} onChange={(e) => setInput(e.target.value)} />
+          <button type="submit" aria-label="Send" disabled={action.busy || !input.trim()}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-600 text-white transition hover:brightness-110"><SendHorizonal size={17} /></button>
+        </form>
+      </div>
+    </section>
   );
 }

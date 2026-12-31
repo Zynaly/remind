@@ -1,8 +1,8 @@
 import { Plus, Trash2 } from "lucide-react";
 import { api } from "../api";
-import { itemIcon } from "../food";
+import { itemPhoto } from "../food";
 import { Item } from "../types";
-import { Button, Card, Status, Title, useAction, useFetch } from "../ui";
+import { Button, Card, Photo, Status, Title, useAction, useFetch } from "../ui";
 
 interface Row { item_id: number; quantity: number }
 
@@ -24,7 +24,7 @@ export default function Essentials() {
         <div className="space-y-2">
           {list.map((r, index) => (
             <div key={r.item_id} className="flex flex-wrap items-center gap-2">
-              <span className="text-2xl">{itemIcon(items.data?.find((i) => i.id === r.item_id)?.name ?? "")}</span>
+              <Photo src={itemPhoto(items.data?.find((i) => i.id === r.item_id)?.name ?? "")} />
               <select aria-label="Item" value={r.item_id} onChange={(e) => set(index, { item_id: +e.target.value })}>
                 {items.data?.filter((i) => i.id === r.item_id || !list.some((o) => o.item_id === i.id))
                   .map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}

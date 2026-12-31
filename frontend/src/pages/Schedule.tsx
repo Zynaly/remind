@@ -1,8 +1,8 @@
 import { FormEvent, useState } from "react";
 import { api } from "../api";
-import { dishIcon } from "../food";
+import { dishPhoto } from "../food";
 import { Category, Day, Recipe } from "../types";
-import { Button, Card, Field, Status, Title, useAction, useFetch } from "../ui";
+import { Button, Card, Field, Photo, Status, Title, useAction, useFetch } from "../ui";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -27,13 +27,10 @@ export default function Schedule() {
       <Status error={schedule.error || categories.error || recipes.error || action.error} notice={action.notice} loading={schedule.loading} />
       <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {schedule.data?.map((d) => (
-          <article key={d.id} className="rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm transition hover:border-brand-500">
-            <div className="mb-4 flex items-center gap-3">
-              <span className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-3xl">
-                {dishIcon(recipes.data?.find((r) => r.id === d.recipe_id)?.name ?? categories.data?.find((c) => c.id === d.category_id)?.name ?? "")}
-              </span>
-              <h2 className="text-xl font-semibold">{DAYS[d.weekday]}</h2>
-            </div>
+          <article key={d.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm transition hover:border-brand-500">
+            <Photo src={dishPhoto(recipes.data?.find((r) => r.id === d.recipe_id)?.name ?? categories.data?.find((c) => c.id === d.category_id)?.name ?? "")}
+              className="-mx-5 -mt-5 mb-4 h-36 w-[calc(100%+2.5rem)] max-w-none" />
+            <h2 className="mb-3 text-xl font-semibold">{DAYS[d.weekday]}</h2>
             <div className="flex flex-col gap-3">
               <Field label="Category">
                 <select value={d.category_id} onChange={(e) => edit(d.id, { category_id: +e.target.value, recipe_id: null })}>

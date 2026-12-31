@@ -2,7 +2,7 @@ import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, token } from "../api";
 import { ThemePicker } from "../theme";
-import { Button, Field, Status, useAction } from "../ui";
+import { Button, Field, Photo, Status, useAction } from "../ui";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -19,9 +19,9 @@ export default function Login() {
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
       <div className="hidden flex-col justify-between bg-linear-to-br from-side to-side-2 p-12 text-white lg:flex">
-        <span className="font-display text-xl font-bold">🍲 Mess Assistant</span>
+        <span className="flex items-center gap-3 font-display text-xl font-bold"><Photo src="/photos/thali.webp" className="h-11 w-11 rounded-full" />Mess Assistant</span>
         <div>
-          <p className="mb-6 text-6xl">🍛 🫓 🥗</p>
+          <div className="mb-8 flex -space-x-5">{["chicken-karahi", "vegetable-pulao", "chana-daal", "bhindi-masala"].map((k) => <Photo key={k} src={`/photos/${k}.webp`} className="h-28 w-28 rounded-full ring-4 ring-white/20" />)}</div>
           <h1 className="max-w-md text-5xl font-bold leading-tight">Aaj kya pakay ga? Already sorted.</h1>
           <p className="mt-4 max-w-md text-white/65">Weekly menu, groceries and inventory for your household, delivered to WhatsApp.</p>
         </div>
@@ -30,7 +30,7 @@ export default function Login() {
       <div className="grid place-items-center p-6">
         <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-4">
           <div>
-            <p className="mb-2 text-4xl lg:hidden">🍲</p>
+            <Photo src="/photos/thali.webp" className="mb-3 h-16 w-16 rounded-full lg:hidden" />
             <h2 className="text-3xl font-bold">Welcome back</h2>
             <p className="mt-1 text-sm text-slate-500">Sign in to manage your mess.</p>
           </div>

@@ -1,25 +1,46 @@
-"""Scheduled daily notification. Safe to run repeatedly."""
+"""Daily notification: once per number when scheduled, unlimited when the admin presses send."""
 from collections.abc import Callable
 from datetime import timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Notification, ScheduleDay, utcnow
+from ..models import DailyMenu, Notification, ScheduleDay, utcnow
 from . import grocery, messages, whatsapp
-from .settings import load_settings, local_now
+from .settings import AppSettings, load_settings, local_now
 
 MAX_ATTEMPTS = 3
 
 
-def run_daily(db: Session, generate: Callable[..., None], *, ignore_time: bool = False) -> dict:
+def _deliver(db: Session, phone: str, menu: DailyMenu, settings: AppSettings) -> bool:
+    if settings.template_name:
+        return whatsapp.send_template(db, phone, settings.template_name, settings.template_language,
+                                      messages.template_params(db, menu))
+    return whatsapp.send_text(db, phone, messages.daily_text(db, menu))
+
+
+def send_now(db: Session, generate: Callable[..., None]) -> dict:
+    """Manual send, as often as wanted. It does not affect the scheduled message."""
+    settings = load_settings(db)
+    day = local_now(settings).date() + timedelta(days=1)
+    if grocery.menu_for(db, day) is None:
+        generate(day)
+        db.expire_all()
+    menu = grocery.menu_for(db, day)
+    results = [_deliver(db, phone, menu, settings) for phone in settings.recipients]
+    sent, failed = sum(results), len(results) - sum(results)
+    grocery.log(db, "notification", f"{day}: sent by admin, {sent} sent, {failed} failed")
+    db.commit()
+    return {"status": "done", "sent": sent, "failed": failed}
+
+
+def run_daily(db: Session, generate: Callable[..., None]) -> dict:
     settings = load_settings(db)
     now = local_now(settings)
-    if not ignore_time:
-        if not settings.notifications_enabled:
-            return {"status": "disabled"}
-        if now.strftime("%H:%M") < settings.notification_time:
-            return {"status": "not_due"}
+    if not settings.notifications_enabled:
+        return {"status": "disabled"}
+    if now.strftime("%H:%M") < settings.notification_time:
+        return {"status": "not_due"}
     day = now.date() + timedelta(days=1)
 
     if grocery.menu_for(db, day) is None:
@@ -43,12 +64,7 @@ def run_daily(db: Session, generate: Callable[..., None], *, ignore_time: bool =
             continue
         note.status, note.attempts = "sending", note.attempts + 1
         db.commit()  # claim before sending; the unique constraint blocks a second sender
-        if settings.template_name:
-            ok = whatsapp.send_template(db, phone, settings.template_name, settings.template_language,
-                                        messages.template_params(db, menu))
-        else:
-            ok = whatsapp.send_text(db, phone,
-                                    messages.daily_text(db, menu))
+        ok = _deliver(db, phone, menu, settings)
         note.status = "sent" if ok else "failed"
         sent, failed = sent + ok, failed + (not ok)
         db.commit()

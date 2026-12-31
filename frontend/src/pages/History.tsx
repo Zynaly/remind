@@ -1,9 +1,9 @@
 import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { dishIcon } from "../food";
+import { dishPhoto } from "../food";
 import { Menu, Recipe } from "../types";
-import { Button, Card, Field, Status, Table, Title, useAction, useFetch } from "../ui";
+import { Button, Card, Field, Photo, Status, Table, Title, useAction, useFetch } from "../ui";
 
 export default function History() {
   const history = useFetch<Menu[]>("/menu/history");
@@ -41,7 +41,7 @@ export default function History() {
         <Table head={["Date", "Dish", "Category", "Chosen by", ""]}>
           {history.data?.map((m) => (
             <tr key={m.id}>
-              <td>{m.weekday} {m.date}</td><td className="font-semibold"><span className="mr-2 text-lg">{dishIcon(m.dish)}</span>{m.dish}</td><td>{m.category}</td><td>{m.source}</td>
+              <td>{m.weekday} {m.date}</td><td className="font-semibold"><Photo src={dishPhoto(m.dish)} className="mr-3 inline-block h-10 w-10 rounded-xl align-middle" />{m.dish}</td><td>{m.category}</td><td>{m.source}</td>
               <td className="space-x-2 whitespace-nowrap text-right">
                 <Link className="text-sm font-semibold text-brand-700" to={`/grocery?day=${m.date}`}>Grocery list</Link>
                 {m.cooked ? <span className="text-sm text-slate-400">cooked</span> : <>

@@ -42,6 +42,11 @@ def _date(value: str) -> date:
 
 # ---- actions: each returns data for the model; "done" is shown to the admin ----
 
+def card(kind: str, name: str, caption: str = "") -> dict:
+    """Lets the chat show a picture of the dish or ingredient an action touched."""
+    return {"kind": kind, "name": name, "caption": caption}
+
+
 def get_overview(db):
     settings = load_settings(db)
     return {
@@ -72,7 +77,8 @@ def get_grocery_list(db, date: str):
     if not menu:
         return {"error": "No menu planned for that date"}
     data = grocery.shopping_list(db, menu)
-    return {"dish": data["dish"], "estimated_total_pkr": data["estimated_total"],
+    return {"cards": [card("item", l["name"], engine.fmt(l["to_buy"], l["unit"])) for l in data["lines"] if l["to_buy"] > 0],
+            "dish": data["dish"], "estimated_total_pkr": data["estimated_total"],
             "to_buy": [{"item": l["name"], "quantity": l["to_buy"], "unit": l["unit"]}
                        for l in data["lines"] if l["to_buy"] > 0]}
 
@@ -83,7 +89,8 @@ def set_menu(db, date: str, dish: str = ""):
         raise DomainError("Past menus cannot be changed")
     recipe = _by_name(db, Recipe, dish, "Recipe") if dish else None
     menu = planning.generate(db, day, force=not recipe, recipe_id=recipe.id if recipe else None)
-    return {"done": f"Menu for {day:%a %d %b}: {menu.recipe_name}"}
+    return {"done": f"Menu for {day:%a %d %b}: {menu.recipe_name}",
+            "cards": [card("dish", menu.recipe_name, f"{day:%a %d %b}")]}
 
 
 def set_schedule_day(db, day: str, category: str = "", dish: str | None = None, meal_time: str = "",
@@ -112,7 +119,8 @@ def set_schedule_day(db, day: str, category: str = "", dish: str | None = None, 
     if auto_generate is not None:
         slot.auto_generate = auto_generate
         changes.append("automatic on" if auto_generate else "automatic off")
-    return {"done": f"Every {day.capitalize()}: " + ", ".join(changes or ["unchanged"])}
+    return {"done": f"Every {day.capitalize()}: " + ", ".join(changes or ["unchanged"]),
+            "cards": [card("dish", slot.recipe.name if slot.recipe else slot.category.name, day.capitalize())]}
 
 
 def add_category(db, name: str):
@@ -161,7 +169,10 @@ def save_recipe(db, name: str, category: str, ingredients: list, servings: int =
     for slot in db.scalars(select(ScheduleDay).where(ScheduleDay.recipe_id == recipe.id)):
         if slot.category_id != recipe.category.id:
             slot.recipe = None
-    return {"done": f"{'Added' if created else 'Updated'} recipe {recipe.name} ({len(rows)} ingredients)"}
+    return {"done": f"{'Added' if created else 'Updated'} recipe {recipe.name} ({len(rows)} ingredients)",
+            "cards": [card("dish", recipe.name, recipe.category.name)]
+                     + [card("item", r.item.name if r.item else db.get(Item, r.item_id).name, f"{r.quantity:g} {r.unit}")
+                        for r in rows.values()]}
 
 
 def set_recipe_active(db, name: str, active: bool):
@@ -184,7 +195,8 @@ def set_daily_essential(db, item: str, quantity: float, unit: str):
         row.quantity = base
     else:
         db.add(DailyEssential(item_id=row_item.id, quantity=base))
-    return {"done": f"Daily essential: {row_item.name} {engine.fmt(base, row_item.base_unit)}"}
+    return {"done": f"Daily essential: {row_item.name} {engine.fmt(base, row_item.base_unit)}",
+            "cards": [card("item", row_item.name, f"{engine.fmt(base, row_item.base_unit)} daily")]}
 
 
 def set_stock(db, item: str, quantity: float, unit: str, mode: str = "set"):
@@ -193,7 +205,8 @@ def set_stock(db, item: str, quantity: float, unit: str, mode: str = "set"):
     row = _item_or_new(db, item, unit)
     base = engine.to_base(quantity, unit, row.base_unit)
     row.quantity = round(row.quantity + base if mode == "add" else base, 2)
-    return {"done": f"Stock: {row.name} is now {engine.fmt(row.quantity, row.base_unit)}"}
+    return {"done": f"Stock: {row.name} is now {engine.fmt(row.quantity, row.base_unit)}",
+            "cards": [card("item", row.name, engine.fmt(row.quantity, row.base_unit))]}
 
 
 def set_price(db, item: str, price_pkr: float, per_quantity: float, unit: str):
@@ -201,7 +214,8 @@ def set_price(db, item: str, price_pkr: float, per_quantity: float, unit: str):
         raise DomainError("Bad price")
     row = _by_name(db, Item, item, "Item")
     row.price_pkr, row.price_quantity = price_pkr, engine.to_base(per_quantity, unit, row.base_unit)
-    return {"done": f"Price: {row.name} PKR {price_pkr:g} per {engine.fmt(row.price_quantity, row.base_unit)}"}
+    return {"done": f"Price: {row.name} PKR {price_pkr:g} per {engine.fmt(row.price_quantity, row.base_unit)}",
+            "cards": [card("item", row.name, f"PKR {price_pkr:g}")]}
 
 
 def update_settings(db, **changes):
@@ -278,7 +292,8 @@ def chat(history: list[dict]) -> dict:
         today = local_today(db)
     system = (
         "You are the assistant of a household mess (shared kitchen) in Lahore, Pakistan. Reply briefly in plain text without Markdown, in the same "
-        "language and script as the user's latest message: English to English, Roman Urdu to Roman Urdu. "
+        "language and script as the user's LATEST message, ignoring earlier ones: an English message gets an "
+        "English reply, even if it names Pakistani dishes; only a Roman Urdu message gets Roman Urdu. "
         f"Today is {DAYS[today.weekday()]} {today}; tomorrow is {today + timedelta(days=1)}. "
         "Call get_overview before changing anything. Carry out clear requests straight away; ask one short question "
         "only if a needed detail is missing. 'Every Monday' means the weekly schedule; a date or 'tomorrow' means "
@@ -291,21 +306,25 @@ def chat(history: list[dict]) -> dict:
     body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents,
             "tools": [{"functionDeclarations": [t[2] for t in TOOLS.values()]}]}
     actions: list[str] = []
+    cards: dict[tuple, dict] = {}  # latest caption per dish or item
     candidates = gemini.models()
     for _ in range(MAX_ROUNDS):
         reply = gemini.generate(body, candidates)
         if reply is None:
             text = "Gemini is not answering right now. Please try again."
-            return {"reply": text, "actions": actions}
+            return {"reply": text, "actions": actions, "cards": list(cards.values())[:12]}
         content, model = reply
         candidates = [model]  # one model for the whole exchange
         calls = [p["functionCall"] for p in content.get("parts", []) if "functionCall" in p]
         if not calls:
-            return {"reply": gemini.text_of(content).strip() or "Done.", "actions": actions}
+            return {"reply": gemini.text_of(content).strip() or "Done.", "actions": actions,
+                    "cards": list(cards.values())[:12]}
         contents.append(content)  # returned unchanged: Gemini needs its own signatures back
         results = []
         for call in calls[:20]:
             result = run_tool(call.get("name", ""), call.get("args") or {})
+            for c in result.pop("cards", []):
+                cards[(c["kind"], c["name"])] = c
             if "done" in result:
                 actions.append(result["done"])
             response = {"name": call.get("name", ""), "response": json.loads(json.dumps(result, default=str))}
@@ -313,4 +332,5 @@ def chat(history: list[dict]) -> dict:
                 response["id"] = call["id"]
             results.append({"functionResponse": response})
         contents.append({"role": "user", "parts": results})
-    return {"reply": "That needed too many steps. Please ask for less at once.", "actions": actions}
+    return {"reply": "That needed too many steps. Please ask for less at once.", "actions": actions,
+            "cards": list(cards.values())[:12]}

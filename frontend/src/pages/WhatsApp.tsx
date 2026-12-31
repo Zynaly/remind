@@ -53,7 +53,6 @@ export default function WhatsApp() {
     const r = await api("/whatsapp/send", "POST");
     await log.reload();
     if (r.failed) throw new Error(`${r.failed} message(s) failed. See the log below.`);
-    if (!r.sent) throw new Error("Nothing sent: everyone already received tomorrow's message, or retries are used up.");
   }, "Sent");
   const state = (ok: boolean) => <span className={ok ? "text-green-600" : "text-amber-600"}>{ok ? "connected" : "not set up"}</span>;
 
@@ -68,7 +67,7 @@ export default function WhatsApp() {
               <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={s.notifications_enabled} onChange={(e) => set({ notifications_enabled: e.target.checked })} />Send the daily message</label>
               <Field label={`Send at (${s.timezone})`}><input type="time" required value={s.notification_time} onChange={(e) => set({ notification_time: e.target.value })} /></Field>
             </div>
-            <p className="mt-2 text-xs text-slate-500">Sent once per number per day, within a few minutes of this time (up to 15 on Vercel). Choosing a new, later time sends it again.</p>
+            <p className="mt-2 text-xs text-slate-500">The scheduled message goes once per number per day, within a few minutes of this time (up to 15 on Vercel). The send button below has no limit.</p>
           </Card>
           <Card title="Receiver numbers">
             <div className="space-y-2">

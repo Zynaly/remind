@@ -120,10 +120,10 @@ def cron_daily(db: Session = Depends(get_db)):
 
 @api.post("/send")
 def send_now(db: Session = Depends(get_db)):
-    """Send tomorrow's menu now (skips recipients who already received it)."""
+    """Send tomorrow's menu now, as often as the admin likes."""
     if not load_settings(db).recipients:
         raise DomainError("Add at least one WhatsApp number in Settings")
-    return notify.run_daily(db, generate_via_menu_service, ignore_time=True)
+    return notify.send_now(db, generate_via_menu_service)
 
 
 @api.get("/messages")

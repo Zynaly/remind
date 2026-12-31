@@ -92,6 +92,11 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   return <label className="flex flex-col gap-1.5 text-sm font-semibold text-slate-600">{label}{children}</label>;
 }
 
+/** Decorative food photo; the name is always written beside it. */
+export const Photo = ({ src, className = "h-10 w-10 rounded-xl" }: { src: string; className?: string }) => (
+  <img src={src} alt="" loading="lazy" decoding="async" className={`shrink-0 bg-slate-100 object-cover ${className}`} />
+);
+
 export const Chip = ({ children }: { children: ReactNode }) => (
   <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{children}</span>
 );

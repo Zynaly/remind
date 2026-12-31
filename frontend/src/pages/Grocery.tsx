@@ -1,9 +1,9 @@
 import { FormEvent, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import { dishIcon, itemIcon } from "../food";
+import { dishPhoto, itemPhoto } from "../food";
 import { fmt, Item, Shopping } from "../types";
-import { Button, Card, Status, Table, Title, useAction, useFetch } from "../ui";
+import { Button, Card, Photo, Status, Table, Title, useAction, useFetch } from "../ui";
 
 export default function Grocery() {
   const [params, setParams] = useSearchParams();
@@ -31,14 +31,14 @@ export default function Grocery() {
       </label>
       {data === null && <Card>No menu for this date yet. Generate one from the dashboard or history page.</Card>}
       {data && (
-        <Card title={`${dishIcon(data.dish)} ${data.dish} · ${data.menu_date}`} actions={
+        <Card title={<span className="flex items-center gap-3"><Photo src={dishPhoto(data.dish)} className="h-14 w-14 rounded-2xl" />{data.dish} · {data.menu_date}</span>} actions={
           <Button disabled={action.busy || !data.lines.some((l) => l.to_buy > 0)}
             onClick={() => post("purchase", {}, "Inventory updated")}>Mark all purchased</Button>}>
           {data.cooked && <p className="mb-2 text-sm text-slate-500">This meal has been cooked; the list is closed.</p>}
           <Table head={["Item", "Required", "Available", "To buy", "Est. PKR", ""]}>
             {data.lines.map((l) => (
               <tr key={l.item_id} className={l.removed ? "text-slate-400 line-through" : ""}>
-                <td className="font-semibold"><span className="mr-2 text-lg">{itemIcon(l.name)}</span>{l.name}</td>
+                <td className="font-semibold"><Photo src={itemPhoto(l.name)} className="mr-3 inline-block h-10 w-10 rounded-xl align-middle" />{l.name}</td>
                 <td>{fmt(l.required, l.unit)}</td>
                 <td>{fmt(l.available, l.unit)}</td>
                 <td className="font-semibold">{l.to_buy > 0 ? fmt(l.to_buy, l.unit) : l.purchased ? "✓ bought" : "—"}</td>
