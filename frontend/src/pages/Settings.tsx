@@ -1,10 +1,15 @@
 import { FormEvent, useState } from "react";
 import { api, token } from "../api";
+import { itemPhoto } from "../food";
 import { AppSettings, SettingsData } from "../settings";
-import { Button, Card, Field, Status, Title, useAction, useFetch } from "../ui";
+import { Item } from "../types";
+import { Button, Card, Field, Photo, Status, Title, useAction, useFetch } from "../ui";
 
 const split = (text: string) => text.split(",").map((s) => s.trimStart());
 const clean = (list: string[]) => list.map((s) => s.trim()).filter(Boolean);
+const VEGETABLES = ["Onion", "Tomato", "Potato", "Cauliflower", "Okra", "Peas", "Carrot", "Green beans", "Green chilli", "Ginger", "Garlic", "Coriander leaves"];
+/** Same matching as the server: "Tomatoes" and "tomato" are one food. */
+const foodKey = (name: string) => name.trim().toLowerCase().replace(/oes$/, "o").replace(/s$/, "");
 
 export default function Settings() {
   const { data, setData, error, loading, reload } = useFetch<SettingsData>("/settings");
@@ -17,7 +22,7 @@ export default function Settings() {
       ...s!, preferred_dishes: clean(s!.preferred_dishes), excluded_ingredients: clean(s!.excluded_ingredients),
     }), "Settings saved");
   };
-  const list = (label: string, key: "preferred_dishes" | "excluded_ingredients") => (
+  const list = (label: string, key: "preferred_dishes") => (
     <Field label={label}><input value={s![key].join(",")} onChange={(e) => set({ [key]: split(e.target.value) })} /></Field>
   );
 
@@ -33,18 +38,67 @@ export default function Settings() {
               <Field label="Daily budget in PKR (0 = none)"><input type="number" min={0} value={s.daily_budget_pkr} onChange={(e) => set({ daily_budget_pkr: +e.target.value })} /></Field>
               <Field label="Timezone"><input required value={s.timezone} onChange={(e) => set({ timezone: e.target.value })} /></Field>
               {list("Preferred dishes (comma separated)", "preferred_dishes")}
-              {list("Excluded ingredients (comma separated, exact item names)", "excluded_ingredients")}
               <Field label="Menu instructions"><textarea rows={3} value={s.instructions} onChange={(e) => set({ instructions: e.target.value })} /></Field>
               <Field label="Gemini model (blank = default)"><input placeholder={data!.integrations.gemini_model} value={s.gemini_model} onChange={(e) => set({ gemini_model: e.target.value.trim() })} /></Field>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.gemini_enabled} onChange={(e) => set({ gemini_enabled: e.target.checked })} />Use Gemini to choose dishes</label>
             </div>
           </Card>
+          <Dislikes value={s.excluded_ingredients} onChange={(excluded_ingredients) => set({ excluded_ingredients })} />
           <Button type="submit" disabled={action.busy} className="mb-5">Save settings</Button>
         </form>
       )}
       {data && <GeminiKey data={data} reload={reload} />}
       <Account />
     </>
+  );
+}
+
+function Dislikes({ value, onChange }: { value: string[]; onChange: (foods: string[]) => void }) {
+  const items = useFetch<Item[]>("/inventory");
+  const [others, setOthers] = useState(false);
+  const [custom, setCustom] = useState("");
+  const chosen = new Set(value.map(foodKey));
+  const names = (items.data ?? []).map((i) => i.name);
+  const shown = [...names.filter((n) => others || VEGETABLES.includes(n) || chosen.has(foodKey(n))),
+    ...value.filter((v) => !names.some((n) => foodKey(n) === foodKey(v)))];
+  const toggle = (name: string) =>
+    onChange(chosen.has(foodKey(name)) ? value.filter((v) => foodKey(v) !== foodKey(name)) : [...value, name]);
+  const add = () => {
+    const typed = custom.trim();
+    if (!typed) return;
+    // Use the pantry's spelling when it is already there, so recipes match.
+    const name = names.find((n) => foodKey(n) === foodKey(typed)) ?? typed[0].toUpperCase() + typed.slice(1);
+    if (!chosen.has(foodKey(name))) onChange([...value, name]);
+    setCustom("");
+  };
+  return (
+    <Card title="Vegetables we don't like">
+      <p className="mb-3 text-sm text-slate-500">Tap the ones you don't eat, then press <b>Save settings</b>. Dishes with them are no longer suggested.</p>
+      <Status error={items.error} />
+      <div className="mb-3 flex gap-2">
+        {/* Enter adds the vegetable; it must not submit the settings form around it. */}
+        <input aria-label="Add another vegetable" className="min-w-0 flex-1 sm:max-w-xs" placeholder="Add another, e.g. Brinjal" maxLength={100}
+          value={custom} onChange={(e) => setCustom(e.target.value.replace(/,/g, ""))}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
+        <Button type="button" disabled={!custom.trim()} onClick={add}>Add</Button>
+      </div>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+        {shown.map((name) => {
+          const off = chosen.has(foodKey(name));
+          return (
+            <button key={name} type="button" aria-pressed={off} onClick={() => toggle(name)}
+              className={`overflow-hidden rounded-2xl border-2 text-center transition ${off ? "border-red-500 bg-red-500/10" : "border-slate-200 hover:border-brand-500"}`}>
+              <Photo src={itemPhoto(name)} className={`h-20 w-full ${off ? "opacity-50 grayscale" : ""}`} />
+              <span className="block truncate px-2 pt-1.5 text-xs font-semibold">{name}</span>
+              <span className={`block pb-1.5 text-[11px] font-bold ${off ? "text-red-600" : "text-slate-400"}`}>{off ? "✕ Don't like" : "Fine"}</span>
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" className="mt-3 text-sm font-semibold text-brand-700" onClick={() => setOthers(!others)}>
+        {others ? "Show vegetables only" : "Show other ingredients too"}
+      </button>
+    </Card>
   );
 }
 

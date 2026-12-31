@@ -13,11 +13,24 @@ from .grocery import log, menu_for
 from .settings import AppSettings, load_settings
 
 
+def food_key(name: str) -> str:
+    """'Tomatoes', 'tomato' and ' Tomato ' are the same food."""
+    key = name.strip().lower()
+    for suffix in ("oes", "s"):
+        if key.endswith(suffix):
+            return key[:-len(suffix)] + ("o" if suffix == "oes" else "")
+    return key
+
+
+def disliked_in(recipe: Recipe, settings: AppSettings) -> list[str]:
+    disliked = {food_key(x) for x in settings.excluded_ingredients if x.strip()}
+    return [i.item.name for i in recipe.ingredients if food_key(i.item.name) in disliked]
+
+
 def allowed_recipes(db: Session, category_id: int, settings: AppSettings) -> list[Recipe]:
-    excluded = {x.strip().lower() for x in settings.excluded_ingredients if x.strip()}
     recipes = db.scalars(
         select(Recipe).where(Recipe.category_id == category_id, Recipe.active).order_by(Recipe.id)).all()
-    return [r for r in recipes if not excluded & {i.item.name.lower() for i in r.ingredients}]
+    return [r for r in recipes if not disliked_in(r, settings)]
 
 
 def estimate(recipe: Recipe, household: int) -> float:
@@ -44,6 +57,7 @@ def _choose(db: Session, day: date, category: str, candidates: list[Recipe],
     context = {
         "date": day.isoformat(), "weekday": day.strftime("%A"), "category": category,
         "instructions": settings.instructions, "preferred_dishes": settings.preferred_dishes,
+        "disliked_foods": settings.excluded_ingredients,
         "daily_budget_pkr": settings.daily_budget_pkr or None,
         "recent_meals": [m.recipe_name for m in history[:14]],
         "candidates": [{"id": r.id, "name": r.name, "estimated_cost_pkr": estimate(r, settings.household_size)}
@@ -81,14 +95,14 @@ def generate(db: Session, day: date, *, force: bool = False, recipe_id: int | No
         source, reason = "manual", "Chosen by administrator"
     elif not slot.auto_generate and not force:
         raise DomainError(f"Automatic menu generation is disabled for {day.strftime('%A')}", 409)
-    elif slot.recipe and slot.recipe.active and not force:
+    elif slot.recipe and slot.recipe.active and not force and not disliked_in(slot.recipe, settings):
         recipe, source, reason = slot.recipe, "fixed", "Fixed dish in the weekly schedule"
     else:
         candidates = allowed_recipes(db, slot.category_id, settings)
         if existing and len(candidates) > 1:  # regenerate means "something different"
             candidates = [r for r in candidates if r.id != existing.recipe_id]
         if not candidates:
-            raise DomainError(f"No usable recipe in category '{slot.category.name}'. Add one first.")
+            raise DomainError(f"No usable recipe in category '{slot.category.name}'. Add one without the foods you dislike.")
         recipe, source, reason = _choose(db, day, slot.category.name, candidates, settings)
 
     menu = existing or DailyMenu(menu_date=day)

@@ -172,3 +172,14 @@ def test_manual_send_has_no_daily_limit(monkeypatch):
         assert notify.run_daily(db, None)["sent"] == 1
         assert notify.run_daily(db, None)["sent"] == 0  # scheduled: once only
     assert len(sent) == 4
+
+
+def test_disliked_foods_match_plurals():
+    from types import SimpleNamespace as NS
+
+    from app.core.planning import disliked_in
+    from app.core.settings import AppSettings
+
+    recipe = NS(ingredients=[NS(item=NS(name=n)) for n in ("Tomato", "Okra", "Salt")])
+    assert disliked_in(recipe, AppSettings(excluded_ingredients=["tomatoes", "okra "])) == ["Tomato", "Okra"]
+    assert disliked_in(recipe, AppSettings()) == []

@@ -44,7 +44,7 @@ export default function Dashboard() {
           <section className="relative mb-5 overflow-hidden rounded-2xl bg-linear-to-br from-side to-side-2 p-5 text-white shadow-lg">
             <Photo src={dishPhoto(next?.dish ?? "")} className="absolute -right-8 -top-8 h-32 w-32 rounded-full opacity-30 md:right-6 md:top-1/2 md:h-36 md:w-36 md:-translate-y-1/2 md:opacity-100 md:shadow-xl md:ring-4 md:ring-white/10" />
             <div className="relative max-w-xl">
-              <p className="text-xs font-bold uppercase tracking-widest text-white/50">Tomorrow's meal</p>
+              <p className="text-xs font-bold uppercase tracking-widest text-white/50">Tomorrow's meal{data.tomorrow_menu && ` · ${new Date(`${data.tomorrow_menu.date}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" })}`}</p>
               <h2 className="mt-1 text-2xl font-bold md:text-3xl">{next?.dish ?? "Not planned yet"}</h2>
               <p className="mt-1 text-sm text-white/65">{next ? `${next.category} · ${next.reason}` : "Generate a suggestion from your recipes."}</p>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -69,7 +69,10 @@ export default function Dashboard() {
               {week.data?.map((d) => (
                 <div key={d.id} className={`overflow-hidden rounded-2xl border pb-3 text-center ${d.weekday === weekday ? "border-brand-500 bg-brand-50" : "border-slate-200"}`}>
                   <Photo src={dishPhoto(d.recipe ?? d.category)} className="mb-2 h-20 w-full" />
-                  <p className="text-xs font-bold uppercase text-slate-400">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d.weekday]}</p>
+                  <p className="text-xs font-bold uppercase text-slate-400">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d.weekday]}
+                    {d.weekday === weekday && <span className="text-brand-700"> · Today</span>}
+                    {d.weekday === (weekday + 1) % 7 && <span className="text-brand-700"> · Tomorrow</span>}
+                  </p>
                   <p className="px-2 text-xs font-medium">{d.recipe ?? d.category}</p>
                 </div>
               ))}
