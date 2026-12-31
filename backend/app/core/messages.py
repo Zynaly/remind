@@ -34,9 +34,12 @@ def grocery_text(db: Session, menu: DailyMenu) -> str:
     return "\n".join(lines)
 
 
+GREETING = "Assalam o Alaikum! 🍽️"
+
+
 def daily_text(db: Session, menu: DailyMenu) -> str:
     """Daily message when no approved template is configured."""
-    return (f"Assalam o Alaikum! 🍽️\n\n{menu_text(menu)}\n\n{grocery_text(db, menu)}\n\n"
+    return (f"{GREETING}\n\n{menu_text(menu)}\n\n{grocery_text(db, menu)}\n\n"
             "Reply *help* to make changes. Happy cooking! 👩‍🍳")
 
 

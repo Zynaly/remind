@@ -210,3 +210,50 @@ def test_long_lasting_items_are_bought_only_when_finished_and_reset_after_sendin
             grocery.set_quantity(db, menu_row, oil, wanted)
             assert oil_to_buy(menu_row) == wanted
         db.rollback()
+
+
+def test_dashboard_week_starts_tomorrow_and_shows_the_planned_dish(auth):
+    with new_session() as db:
+        tomorrow = grocery.tomorrow(db)
+        planned = planning.generate(db, tomorrow)
+        db.commit()
+        dish = planned.recipe_name
+    data = TestClient(cms.app).get("/api/dashboard", headers=auth).json()
+    first = data["coming_days"][0]
+    assert (first["date"], first["dish"]) == (tomorrow.isoformat(), dish)
+    assert data["tomorrow_menu"]["dish"] == dish and len(data["coming_days"]) == 7
+
+
+def test_only_three_follow_ups_are_answered_after_each_menu(monkeypatch):
+    from app.core import messages
+    from app.core.settings import load_settings, save_settings
+    from app.models import MessageLog
+
+    phone, replies = "923009990001", []
+    monkeypatch.setattr(whatsapp.assistant, "chat",
+                        lambda history, whatsapp: {"reply": "smart answer", "actions": []})
+    monkeypatch.setattr(whatsapp.whatsapp, "send_text", lambda db, to, text: replies.append(text))
+    with new_session() as db:
+        settings = load_settings(db)
+        before = list(settings.recipients)
+        settings.recipients = before + [phone]
+        save_settings(db, settings)
+        db.commit()
+
+        def menu_sent():
+            db.add(MessageLog(direction="out", phone=phone, body=messages.GREETING + " menu", status="sent"))
+            db.commit()
+
+        def ask(n):
+            whatsapp.handle_message(db, {"from": phone, "id": f"limit-{n}", "text": {"body": "what else?"}})
+
+        menu_sent()
+        for n in range(5):
+            ask(n)
+        assert replies == ["smart answer"] * 3
+        menu_sent()  # a new menu starts a new allowance
+        ask(5)
+        assert len(replies) == 4
+        settings.recipients = before
+        save_settings(db, settings)
+        db.commit()

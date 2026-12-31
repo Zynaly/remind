@@ -300,17 +300,32 @@ def delete_recipe(recipe_id: int, db: Session = Depends(get_db)):
     db.commit()
 
 
+def coming_days(db: Session, today, count: int = 7) -> list[dict]:
+    """The week from tomorrow. A menu planned for a date wins over the weekly schedule."""
+    slots = {s.weekday: s for s in db.scalars(select(ScheduleDay))}
+    days = []
+    for day in (today + timedelta(days=n) for n in range(1, count + 1)):
+        menu, slot = grocery.menu_for(db, day), slots.get(day.weekday())
+        fixed = slot.recipe.name if slot and slot.recipe else None
+        days.append({
+            "date": day.isoformat(),
+            "dish": menu.recipe_name if menu else fixed,
+            "category": menu.category_name if menu else slot.category.name if slot else "",
+        })
+    return days
+
+
 @api.get("/dashboard")
 def dashboard(db: Session = Depends(get_db)):
     settings = load_settings(db)
     today = local_today(db)
-    current, upcoming = grocery.menu_for(db, today), grocery.menu_for(db, today + timedelta(days=1))
+    upcoming = grocery.menu_for(db, today + timedelta(days=1))
     shopping = grocery.shopping_list(db, upcoming) if upcoming else None
     items = db.scalars(select(Item).order_by(Item.name)).all()
     return {
         "today": today.isoformat(), "household_size": settings.household_size,
-        "today_menu": menu_view(current) if current else None,
         "tomorrow_menu": menu_view(upcoming) if upcoming else None,
+        "coming_days": coming_days(db, today),
         "inventory": {
             "total": len(items), "in_stock": sum(i.quantity > 0 for i in items),
             "low": [f"{i.name} ({engine.fmt(i.quantity, i.base_unit)})" for i in items

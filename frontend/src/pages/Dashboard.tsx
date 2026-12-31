@@ -3,11 +3,12 @@ import { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { dishPhoto, itemPhoto } from "../food";
-import { Day, fmt, Line, Menu } from "../types";
+import { fmt, Line, Menu } from "../types";
 import { Button, Card, Chip, Photo, Status, Title, useAction, useFetch } from "../ui";
 
 interface Data {
-  today: string; household_size: number; today_menu: Menu | null; tomorrow_menu: Menu | null;
+  today: string; household_size: number; tomorrow_menu: Menu | null;
+  coming_days: { date: string; dish: string | null; category: string }[];
   inventory: { total: number; in_stock: number; low: string[] };
   pending: Line[]; estimated_cost: number; activity: { id: number; message: string; at: string }[];
 }
@@ -21,7 +22,6 @@ const Stat = ({ icon, label, value, to }: { icon: ReactNode; label: string; valu
 
 export default function Dashboard() {
   const { data, error, loading, reload } = useFetch<Data>("/dashboard");
-  const week = useFetch<Day[]>("/schedule");
   const action = useAction();
   const generate = (force: boolean) =>
     action.run(async () => { await api("/menu/generate", "POST", { force }); await reload(); }, "Menu updated");
@@ -32,13 +32,13 @@ export default function Dashboard() {
   }, "Sent to WhatsApp");
 
   const next = data?.tomorrow_menu;
-  // Monday = 0, matching the schedule.
-  const weekday = data ? (new Date(`${data.today}T00:00:00Z`).getUTCDay() + 6) % 7 : -1;
+  const format = (date: string, options: Intl.DateTimeFormatOptions) =>
+    new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });
 
   return (
     <>
       <Title sub={data && new Date(`${data.today}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}>Dashboard</Title>
-      <Status error={error || week.error || action.error} notice={action.notice} loading={loading} />
+      <Status error={error || action.error} notice={action.notice} loading={loading} />
       {data && (
         <>
           <section className="relative mb-5 overflow-hidden rounded-2xl bg-linear-to-br from-side to-side-2 p-5 text-white shadow-lg">
@@ -53,7 +53,6 @@ export default function Dashboard() {
                 </Button>
                 <Button variant="plain" className="text-slate-900" disabled={action.busy || !next} onClick={send}><Send size={15} />Send to WhatsApp</Button>
               </div>
-              <p className="mt-3 text-sm text-white/65">Today: <span className="font-semibold text-white">{data.today_menu?.dish ?? "no menu recorded"}</span></p>
             </div>
           </section>
 
@@ -64,16 +63,14 @@ export default function Dashboard() {
             <Stat icon={<Wallet size={20} />} label="Estimated PKR" value={data.estimated_cost.toLocaleString()} to="/grocery" />
           </div>
 
-          <Card title="This week" actions={<Link className="text-sm font-semibold text-brand-700" to="/schedule">Edit</Link>}>
+          <Card title="Coming up" actions={<Link className="text-sm font-semibold text-brand-700" to="/schedule">Edit weekly menu</Link>}>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-              {week.data?.map((d) => (
-                <div key={d.id} className={`overflow-hidden rounded-2xl border pb-3 text-center ${d.weekday === weekday ? "border-brand-500 bg-brand-50" : "border-slate-200"}`}>
-                  <Photo src={dishPhoto(d.recipe ?? d.category)} className="mb-2 h-20 w-full" />
-                  <p className="text-xs font-bold uppercase text-slate-400">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d.weekday]}
-                    {d.weekday === weekday && <span className="text-brand-700"> · Today</span>}
-                    {d.weekday === (weekday + 1) % 7 && <span className="text-brand-700"> · Tomorrow</span>}
-                  </p>
-                  <p className="px-2 text-xs font-medium">{d.recipe ?? d.category}</p>
+              {data.coming_days.map((d, i) => (
+                <div key={d.date} className={`overflow-hidden rounded-2xl border pb-3 text-center ${i === 0 ? "border-brand-500 bg-brand-50" : "border-slate-200"}`}>
+                  <Photo src={dishPhoto(d.dish ?? d.category)} className="mb-2 h-20 w-full" />
+                  <p className={`text-xs font-bold uppercase ${i === 0 ? "text-brand-700" : "text-slate-400"}`}>{i === 0 ? "Tomorrow" : format(d.date, { weekday: "short", day: "numeric" })}</p>
+                  <p className="px-2 text-xs font-semibold">{d.dish ?? d.category}</p>
+                  <p className="px-2 text-[11px] text-slate-500">{d.dish ? d.category : "Not chosen yet"}</p>
                 </div>
               ))}
             </div>

@@ -1,22 +1,23 @@
 """WhatsApp service: webhook, manual send, message log and the scheduled job."""
 import json
 import logging
-from datetime import date
+import re
+from datetime import date, timedelta
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from ..config import get_config
-from ..core import commands, notify, whatsapp
+from ..core import assistant, commands, messages, notify, whatsapp
 from ..core.errors import DomainError
 from ..core.settings import load_settings
 from ..db import get_db, new_session
-from ..models import MessageLog
+from ..models import MessageLog, utcnow
 from ..security import require_admin, require_cron
 from ..web import create_app
 
@@ -52,6 +53,38 @@ def verify(mode: str = Query("", alias="hub.mode"), token: str = Query("", alias
     raise HTTPException(403, "Verification failed")
 
 
+FOLLOW_UPS = 3
+# Short commands the rules carry out exactly; everything else is a question for Gemini.
+DIRECT = {"add_item", "purchased", "remove_item", "change_dish"}
+
+
+def since_last_menu(db: Session, phone: str) -> list[MessageLog]:
+    """This number's conversation since the last menu message (or the last 24 hours if none was sent)."""
+    mine = MessageLog.phone == phone
+    menu_id = db.scalar(select(MessageLog.id).where(
+        mine, MessageLog.direction == "out", MessageLog.status != "failed",
+        or_(MessageLog.body.startswith(messages.GREETING), MessageLog.body.startswith("[template ")),
+    ).order_by(MessageLog.id.desc()).limit(1))
+    start = MessageLog.id >= menu_id if menu_id else MessageLog.created_at >= utcnow() - timedelta(hours=24)
+    return list(db.scalars(select(MessageLog).where(mine, start).order_by(MessageLog.id)))
+
+
+def answer(db: Session, text: str, conversation: list[MessageLog]) -> str:
+    command = commands.parse_rules(text)
+    direct = command and command["intent"] in DIRECT and not re.search(r"finish|khatam", text, re.I)
+    if not direct and load_settings(db).gemini_enabled:
+        history = [{"role": "user", "text": "(The daily menu message follows.)"}] + [
+            {"role": "user" if m.direction == "in" else "assistant", "text": m.body[:1500]}
+            for m in conversation[-8:] if m.body]
+        db.commit()  # the assistant works in its own transactions
+        result = assistant.chat(history, whatsapp=True)
+        db.expire_all()
+        if not result.get("failed") or result["actions"]:
+            return result["reply"]
+    # Exact commands, and the fallback when Gemini is off or not answering.
+    return commands.execute(db, command or commands.parse_with_ai(text), generate_via_menu_service)
+
+
 def handle_message(db: Session, message: dict) -> None:
     phone, message_id = str(message.get("from", "")), message.get("id")
     # Only configured household numbers may read or change data.
@@ -69,9 +102,12 @@ def handle_message(db: Session, message: dict) -> None:
     except IntegrityError:  # Meta redelivered it
         db.rollback()
         return
+    conversation = since_last_menu(db, phone)
+    if sum(m.direction == "in" for m in conversation) > FOLLOW_UPS:
+        log.info("Follow-up limit reached; message not answered")
+        return  # logged for the admin, but no reply and no action
     try:
-        command = commands.parse_rules(text) or commands.parse_with_ai(text)
-        reply = commands.execute(db, command, generate_via_menu_service)
+        reply = answer(db, text, conversation)
         db.commit()
     except DomainError as exc:
         db.rollback()
