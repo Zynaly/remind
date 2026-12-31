@@ -12,9 +12,9 @@ from ..config import get_config
 from ..core import engine, grocery, secret_store
 from ..core.errors import DomainError
 from ..core.planning import menu_view
-from ..core.settings import AppSettings, load_settings, local_now, local_today, save_settings
+from ..core.settings import AppSettings, apply_settings, load_settings, local_today
 from ..db import get_db
-from ..models import (Activity, Category, DailyEssential, DailyMenu, Item, Notification, Recipe, RecipeIngredient,
+from ..models import (Activity, Category, DailyEssential, DailyMenu, Item, Recipe, RecipeIngredient,
                       ScheduleDay, Secret, User, utcnow)
 from ..security import create_token, hash_password, require_admin, verify_password
 from ..web import create_app
@@ -62,14 +62,7 @@ def get_settings(db: Session = Depends(get_db)):
 
 @api.put("/settings")
 def put_settings(body: AppSettings, db: Session = Depends(get_db)):
-    # Choosing a new time that is still ahead today schedules tomorrow's message again,
-    # even if it was already sent (manually or at the old time).
-    if body.notification_time != load_settings(db).notification_time \
-            and body.notification_time > local_now(body).strftime("%H:%M"):
-        tomorrow = local_now(body).date() + timedelta(days=1)
-        for note in db.scalars(select(Notification).where(Notification.menu_date == tomorrow)):
-            db.delete(note)
-    save_settings(db, body)
+    apply_settings(db, body)
     db.commit()
     return body
 

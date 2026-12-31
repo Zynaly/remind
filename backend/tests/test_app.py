@@ -134,3 +134,23 @@ def test_account_change_needs_current_password(auth):
     client = TestClient(cms.app)
     body = {"current_password": "wrong", "email": "admin@test.local", "new_password": "another-password"}
     assert client.put("/api/account", headers=auth, json=body).status_code == 403
+
+
+def test_assistant_actions_validate_and_apply(monkeypatch):
+    from app.core import assistant, gemini
+    assert "error" in assistant.run_tool("set_stock", {"item": "Onion", "quantity": -1, "unit": "g"})
+    assert "error" in assistant.run_tool("delete_everything", {})
+    assert "done" in assistant.run_tool("save_recipe", {
+        "name": "Test Daal", "category": "Daal", "ingredients": [{"item": "Masoor daal", "quantity": 0.3, "unit": "kg"}]})
+
+    replies = iter([
+        {"parts": [{"functionCall": {"name": "set_stock", "args": {"item": "onion", "quantity": 2, "unit": "kg"}}}]},
+        {"parts": [{"text": "Noted."}]},
+    ])
+    monkeypatch.setattr(gemini, "generate", lambda body, candidates=None: (next(replies), "test-model"))
+    result = assistant.chat([{"role": "user", "text": "I have 2 kg onion"}])
+    assert result["reply"] == "Noted." and result["actions"] == ["Stock: Onion is now 2 kg"]
+
+
+def test_chat_needs_login():
+    assert TestClient(menu.app).post("/api/menu/chat", json={"messages": []}).status_code == 401

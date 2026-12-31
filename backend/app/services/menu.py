@@ -2,11 +2,11 @@
 from datetime import date as Date
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..core import grocery, planning
+from ..core import assistant, grocery, planning
 from ..db import get_db
 from ..models import DailyMenu
 from ..security import require_admin, require_internal
@@ -38,6 +38,22 @@ def generate(body: Generate, db: Session = Depends(get_db)):
 @internal.post("/generate")
 def generate_internal(body: Generate, db: Session = Depends(get_db)):
     return _generate(body, db)
+
+
+class ChatMessage(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class Chat(BaseModel):
+    messages: list[ChatMessage] = Field(min_length=1, max_length=20)
+
+
+@api.post("/chat")
+def chat(body: Chat):
+    if body.messages[-1].role != "user":
+        raise HTTPException(422, "The last message must be from you")
+    return assistant.chat([m.model_dump() for m in body.messages])
 
 
 @api.get("/history")

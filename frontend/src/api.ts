@@ -1,7 +1,7 @@
 export const token = {
   get: () => sessionStorage.getItem("token"),
   set: (value: string) => sessionStorage.setItem("token", value),
-  clear: () => sessionStorage.removeItem("token"),
+  clear: () => sessionStorage.clear(),
 };
 
 export async function api<T = any>(path: string, method = "GET", body?: unknown): Promise<T> {

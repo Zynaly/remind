@@ -1,11 +1,12 @@
 import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from ..models import Setting
+from ..models import Notification, Setting
 
 
 class AppSettings(BaseModel):
@@ -59,6 +60,14 @@ def save_settings(db: Session, value: AppSettings) -> None:
         row.data = value.model_dump()
     else:
         db.add(Setting(id=1, data=value.model_dump()))
+
+
+def apply_settings(db: Session, new: AppSettings) -> None:
+    """Save, and if a new send time is still ahead today, schedule tomorrow's message again."""
+    if new.notification_time != load_settings(db).notification_time \
+            and new.notification_time > local_now(new).strftime("%H:%M"):
+        db.execute(delete(Notification).where(Notification.menu_date == local_now(new).date() + timedelta(days=1)))
+    save_settings(db, new)
 
 
 def local_now(settings: AppSettings) -> datetime:

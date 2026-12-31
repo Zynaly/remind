@@ -1,12 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useNavigate } from "react-router-dom";
-import { BookOpen, CalendarDays, CircleDot, MessageCircle, History as HistoryIcon, LayoutDashboard, LogOut, Package, Settings as SettingsIcon, ShoppingBasket } from "lucide-react";
+import { BookOpen, Bot, CalendarDays, CircleDot, MessageCircle, History as HistoryIcon, LayoutDashboard, LogOut, Package, Settings as SettingsIcon, ShoppingBasket } from "lucide-react";
 import "@fontsource-variable/fraunces";
 import "@fontsource-variable/plus-jakarta-sans";
 import { token } from "./api";
 import { applyTheme, ThemePicker } from "./theme";
 import "./index.css";
+import Assistant from "./pages/Assistant";
 import Dashboard from "./pages/Dashboard";
 import Essentials from "./pages/Essentials";
 import WhatsApp from "./pages/WhatsApp";
@@ -19,7 +20,8 @@ import Schedule from "./pages/Schedule";
 import Settings from "./pages/Settings";
 
 const pages = [
-  ["/", "Dashboard", Dashboard, LayoutDashboard], ["/schedule", "Weekly menu", Schedule, CalendarDays],
+  ["/", "Dashboard", Dashboard, LayoutDashboard], ["/assistant", "Assistant", Assistant, Bot],
+  ["/schedule", "Weekly menu", Schedule, CalendarDays],
   ["/essentials", "Daily essentials", Essentials, CircleDot],
   ["/recipes", "Recipes", Recipes, BookOpen], ["/inventory", "Inventory", Inventory, Package],
   ["/grocery", "Grocery", Grocery, ShoppingBasket], ["/history", "History", History, HistoryIcon],
