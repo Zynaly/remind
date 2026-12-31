@@ -12,8 +12,10 @@ export default function Login() {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     run(async () => {
-      token.set((await api("/auth/login", "POST", { email, password })).token);
-      navigate("/");
+      const r = await api("/auth/login", "POST", { email, password });
+      token.set(r.token);
+      token.setRole(r.role);
+      navigate(r.role === "member" ? "/vote" : "/");
     });
   };
   return (

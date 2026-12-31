@@ -5,18 +5,19 @@ import httpx
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..config import get_config
-from ..core import engine, grocery, secret_store
+from ..core import engine, grocery, planning, secret_store, voting
 from ..core.errors import DomainError
-from ..core.planning import menu_view
+from ..core.planning import disliked_in, menu_view
 from ..core.settings import AppSettings, apply_settings, load_settings, local_today
 from ..db import get_db
 from ..models import (Activity, Category, DailyEssential, DailyMenu, Item, Recipe, RecipeIngredient,
-                      ScheduleDay, Secret, User, utcnow)
-from ..security import create_token, hash_password, require_admin, verify_password
+                      Member, ScheduleDay, Secret, User, Vote, utcnow)
+from ..security import (create_member_token, create_token, hash_password, require_admin, require_voter,
+                        verify_password)
 from ..web import create_app
 
 app = create_app("cms")
@@ -35,12 +36,148 @@ def login(body: Login, db: Session = Depends(get_db)):
         Activity.kind == "login_failed", Activity.created_at > utcnow() - timedelta(minutes=15))).all()
     if len(recent) >= 10:
         raise HTTPException(429, "Too many failed sign-ins. Try again in 15 minutes.")
-    user = db.scalar(select(User).where(User.email == body.email.strip().lower()))
-    if not user or not verify_password(body.password, user.password_hash):
-        grocery.log(db, "login_failed", "Failed sign-in attempt")
-        db.commit()
-        raise HTTPException(401, "Wrong email or password")
-    return {"token": create_token(user.email)}
+    email = body.email.strip().lower()
+    user = db.scalar(select(User).where(User.email == email))
+    if user and verify_password(body.password, user.password_hash):
+        return {"token": create_token(user.email), "role": "admin"}
+    member = db.scalar(select(Member).where(Member.email == email))
+    if member and verify_password(body.password, member.password_hash):
+        return {"token": create_member_token(member.id), "role": "member"}
+    grocery.log(db, "login_failed", "Failed sign-in attempt")
+    db.commit()
+    raise HTTPException(401, "Wrong email or password")
+
+
+def _voter(voter: str = Depends(require_voter), db: Session = Depends(get_db)) -> str:
+    if voter != "admin" and db.get(Member, int(voter)) is None:  # removed accounts stop working at once
+        raise HTTPException(401, "This account no longer exists")
+    return voter
+
+
+def vote_page(db: Session, voter: str) -> dict:
+    settings = load_settings(db)
+    day = grocery.tomorrow(db)
+    if grocery.menu_for(db, day) is None:  # voters need to see what is planned
+        try:
+            planning.generate(db, day)
+            db.commit()
+        except DomainError:
+            db.rollback()
+    slot = db.scalar(select(ScheduleDay).where(ScheduleDay.weekday == day.weekday()))
+    recipes = db.scalars(select(Recipe).where(Recipe.active).order_by(Recipe.name)).all()
+    mine = db.scalar(select(Vote.recipe_id).where(Vote.voter == voter, Vote.menu_date == day))
+    menu = grocery.menu_for(db, day)
+    options = [{"id": r.id, "name": r.name, "category": r.category.name,
+                "scheduled": bool(slot and r.category_id == slot.category_id),
+                "disliked": disliked_in(r, settings)} for r in recipes]
+    return {
+        "name": voting.names(db).get(voter, ""), "date": day.isoformat(),
+        "closes_at": settings.notification_time, "closed": voting.is_closed(settings), "my_vote": mine,
+        "options": sorted(options, key=lambda o: (not o["scheduled"], o["name"])),
+        "results": voting.tally(db, day), "people": len(voting.names(db)),
+        "menu": menu_view(menu) if menu else None, "set_dish": voting.set_dish(db, day),
+        "today": local_today(db).isoformat(), "week": week_days(db, local_today(db)),
+    }
+
+
+class Ballot(BaseModel):
+    recipe_id: int
+
+
+@public.get("/vote")
+def get_vote(voter: str = Depends(_voter), db: Session = Depends(get_db)):
+    return vote_page(db, voter)
+
+
+def _change_vote(db: Session, voter: str, recipe_id: int | None) -> dict:
+    if voting.is_closed(load_settings(db)):
+        raise DomainError("Voting for tomorrow has closed", 409)
+    day = grocery.tomorrow(db)
+    vote = db.scalar(select(Vote).where(Vote.voter == voter, Vote.menu_date == day))
+    if recipe_id is None:
+        if vote:
+            db.delete(vote)
+    else:
+        recipe = db.get(Recipe, recipe_id)
+        if not recipe or not recipe.active:
+            raise DomainError("That dish is not available", 404)
+        if vote is None:
+            db.add(Vote(voter=voter, menu_date=day, recipe=recipe))
+        elif vote.recipe_id != recipe_id:  # a changed vote counts as a new one for tie-breaks
+            vote.recipe, vote.voted_at = recipe, utcnow()
+    db.flush()
+    voting.apply(db, day)
+    db.commit()
+    return vote_page(db, voter)
+
+
+@public.put("/vote")
+def cast_vote(body: Ballot, voter: str = Depends(_voter), db: Session = Depends(get_db)):
+    return _change_vote(db, voter, body.recipe_id)
+
+
+@public.delete("/vote")
+def withdraw_vote(voter: str = Depends(_voter), db: Session = Depends(get_db)):
+    return _change_vote(db, voter, None)
+
+
+class MemberIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    email: str = Field(min_length=3, max_length=200, pattern=r"^[^@\s]+@[^@\s]+$")
+    password: str = Field("", max_length=200)  # blank when editing = unchanged
+
+
+def _member_view(m: Member) -> dict:
+    return {"id": m.id, "name": m.name, "email": m.email}
+
+
+def _save_member(db: Session, member: Member, body: MemberIn) -> dict:
+    email = body.email.strip().lower()
+    if db.scalar(select(User.id).where(User.email == email)):
+        raise DomainError("That email belongs to the admin account", 409)
+    if (body.password or not member.password_hash) and len(body.password) < 8:
+        raise DomainError("The password needs at least 8 characters")
+    member.name, member.email = body.name.strip(), email
+    if body.password:
+        member.password_hash = hash_password(body.password)
+    db.add(member)
+    grocery.log(db, "members", f"Roommate saved: {member.name}")
+    db.commit()
+    return _member_view(member)
+
+
+@api.get("/members")
+def members(db: Session = Depends(get_db)):
+    return [_member_view(m) for m in db.scalars(select(Member).order_by(Member.id))]
+
+
+@api.post("/members", status_code=201)
+def add_member(body: MemberIn, db: Session = Depends(get_db)):
+    return _save_member(db, Member(), body)
+
+
+@api.put("/members/{member_id}")
+def edit_member(member_id: int, body: MemberIn, db: Session = Depends(get_db)):
+    member = db.get(Member, member_id)
+    if not member:
+        raise HTTPException(404, "Roommate not found")
+    return _save_member(db, member, body)
+
+
+@api.delete("/members/{member_id}", status_code=204)
+def remove_member(member_id: int, db: Session = Depends(get_db)):
+    member = db.get(Member, member_id)
+    if not member:
+        raise HTTPException(404, "Roommate not found")
+    db.execute(delete(Vote).where(Vote.voter == str(member_id)))
+    db.delete(member)
+    grocery.log(db, "members", f"Roommate removed: {member.name}")
+    db.flush()
+    voting.apply(db, grocery.tomorrow(db))
+    db.commit()
+
+
+@api.get("/settings")
 
 
 @api.get("/settings")

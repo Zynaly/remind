@@ -174,3 +174,34 @@ class PackItem(Base):
     sent_for: Mapped[date | None]                       # menu date of the message that listed it
     refilled_on: Mapped[date | None]
     item: Mapped[Item] = relationship(lazy="joined")
+
+
+class Member(Base):
+    """A roommate: may sign in only to vote. Managed by the admin."""
+    __tablename__ = "members"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60))
+    email: Mapped[str] = mapped_column(String(200), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class Vote(Base):
+    """One dish per person per day. voter is "admin" or a member id."""
+    __tablename__ = "votes"
+    __table_args__ = (UniqueConstraint("voter", "menu_date"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    voter: Mapped[str] = mapped_column(String(20))
+    menu_date: Mapped[date]
+    recipe_id: Mapped[int] = mapped_column(ForeignKey("recipes.id", ondelete="CASCADE"))
+    voted_at: Mapped[datetime] = mapped_column(default=utcnow)
+    recipe: Mapped[Recipe] = relationship(lazy="joined")
+
+
+class MenuPlan(Base):
+    """The dish that was set for a day before votes, so votes can be compared with it and undone."""
+    __tablename__ = "menu_plans"
+    menu_date: Mapped[date] = mapped_column(primary_key=True)
+    recipe_id: Mapped[int] = mapped_column(ForeignKey("recipes.id", ondelete="CASCADE"))
+    source: Mapped[str] = mapped_column(String(20))
+    reason: Mapped[str] = mapped_column(Text, default="")

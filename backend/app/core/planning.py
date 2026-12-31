@@ -75,7 +75,8 @@ def _choose(db: Session, day: date, category: str, candidates: list[Recipe],
     return chosen, "gemini", str(answer.get("reason", ""))[:300]
 
 
-def generate(db: Session, day: date, *, force: bool = False, recipe_id: int | None = None) -> DailyMenu:
+def generate(db: Session, day: date, *, force: bool = False, recipe_id: int | None = None,
+             chosen_by: tuple[str, str] = ("manual", "Chosen by administrator")) -> DailyMenu:
     """Create the menu for `day`. Without force/recipe_id, an existing menu is returned unchanged."""
     existing = menu_for(db, day)
     if existing and not force and recipe_id is None:
@@ -92,7 +93,7 @@ def generate(db: Session, day: date, *, force: bool = False, recipe_id: int | No
         recipe = db.get(Recipe, recipe_id)
         if recipe is None:
             raise DomainError("Recipe not found", 404)
-        source, reason = "manual", "Chosen by administrator"
+        source, reason = chosen_by
     elif not slot.auto_generate and not force:
         raise DomainError(f"Automatic menu generation is disabled for {day.strftime('%A')}", 409)
     elif slot.recipe and slot.recipe.active and not force and not disliked_in(slot.recipe, settings):

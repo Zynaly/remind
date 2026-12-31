@@ -1,6 +1,9 @@
 export const token = {
   get: () => sessionStorage.getItem("token"),
   set: (value: string) => sessionStorage.setItem("token", value),
+  // Only decides which screens to show; the server checks every request itself.
+  isMember: () => sessionStorage.getItem("role") === "member",
+  setRole: (role: string) => sessionStorage.setItem("role", role),
   clear: () => sessionStorage.clear(),
 };
 

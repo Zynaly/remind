@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..core import assistant, grocery, planning
+from ..core import assistant, grocery, planning, voting
 from ..db import get_db
 from ..models import DailyMenu
 from ..security import require_admin, require_internal
@@ -26,6 +26,9 @@ class Generate(BaseModel):
 def _generate(body: Generate, db: Session) -> dict:
     day = body.date or grocery.tomorrow(db)
     menu = planning.generate(db, day, force=body.force, recipe_id=body.recipe_id)
+    if day == grocery.tomorrow(db):
+        voting.apply(db, day)  # the newly set dish still has to beat the votes
+        menu = grocery.menu_for(db, day)
     db.commit()
     return planning.menu_view(menu)
 

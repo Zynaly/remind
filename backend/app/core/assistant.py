@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..db import new_session
 from ..models import Category, DailyEssential, Item, PackItem, Recipe, RecipeIngredient, ScheduleDay
-from . import engine, gemini, grocery, planning
+from . import engine, gemini, grocery, planning, voting
 from .errors import DomainError
 from .settings import AppSettings, apply_settings, load_settings, local_today
 
@@ -93,6 +93,9 @@ def set_menu(db, date: str, dish: str = ""):
         raise DomainError("Past menus cannot be changed")
     recipe = _by_name(db, Recipe, dish, "Recipe") if dish else None
     menu = planning.generate(db, day, force=not recipe, recipe_id=recipe.id if recipe else None)
+    if day == grocery.tomorrow(db):
+        voting.apply(db, day)
+        menu = grocery.menu_for(db, day)
     return {"done": f"Menu for {day:%a %d %b}: {menu.recipe_name}",
             "cards": [card("dish", menu.recipe_name, f"{day:%a %d %b}")]}
 

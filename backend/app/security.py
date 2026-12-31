@@ -44,6 +44,28 @@ def require_admin(creds: HTTPAuthorizationCredentials | None = Depends(_bearer))
         raise HTTPException(401, "Session expired, sign in again")
 
 
+def _member_secret() -> str:
+    return hmac.new(_secret().encode(), b"member", hashlib.sha256).hexdigest()
+
+
+def create_member_token(member_id: int) -> str:
+    exp = datetime.now(timezone.utc) + timedelta(hours=12)
+    return jwt.encode({"sub": str(member_id), "exp": exp}, _member_secret(), algorithm="HS256")
+
+
+def require_voter(creds: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> str:
+    """"admin", or a member id. The caller must still check that the member exists."""
+    if creds is None:
+        raise HTTPException(401, "Not signed in")
+    for key, is_admin in ((_secret(), True), (_member_secret(), False)):
+        try:
+            payload = jwt.decode(creds.credentials, key, algorithms=["HS256"])
+        except jwt.PyJWTError:
+            continue
+        return "admin" if is_admin else payload["sub"]
+    raise HTTPException(401, "Session expired, sign in again")
+
+
 def _check_shared_secret(given: str, expected: str) -> None:
     if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
         raise HTTPException(401, "Unauthorized")

@@ -275,3 +275,70 @@ def test_whatsapp_cannot_change_anything():
         settings.gemini_enabled = True
         save_settings(db, settings)
         db.commit()
+
+def test_voting_rules_and_roommate_access(auth):
+    from sqlalchemy import delete, inspect
+
+    from app.core import voting
+    from app.core.settings import load_settings, save_settings
+    from app.db import ensure_tables, get_engine
+    from app.models import MenuPlan, Recipe, Vote
+
+    client = TestClient(cms.app)
+    member = {"name": "Ali", "email": "ali@test.local", "password": "roommate-pass"}
+    assert client.post("/api/members", json=member, headers=auth).status_code == 201
+    login = client.post("/api/auth/login", json={"email": member["email"], "password": member["password"]}).json()
+    ali = {"Authorization": f"Bearer {login['token']}"}
+    assert login["role"] == "member"
+    for app, path in [(cms.app, "/api/members"), (cms.app, "/api/settings"), (inventory.app, "/api/inventory"),
+                      (menu.app, "/api/menu/history"), (whatsapp.app, "/api/whatsapp/messages")]:
+        assert TestClient(app).get(path, headers=ali).status_code == 401
+
+    with new_session() as db:
+        settings = load_settings(db)
+        saved = settings.model_copy(deep=True)
+        settings.notification_time, settings.excluded_ingredients = "23:59", ["Okra"]
+        save_settings(db, settings)
+        day = grocery.tomorrow(db)
+        ids = {r.name: r.id for r in db.query(Recipe)}
+        db.execute(delete(Vote))
+        db.execute(delete(MenuPlan))
+        planning.generate(db, day, recipe_id=ids["Aloo Gobi"])  # the dish already set
+        db.commit()
+
+    def vote(who, dish):
+        return client.put("/api/vote", json={"recipe_id": ids[dish]}, headers=who).json()
+
+    client.post("/api/members", json=member | {"name": "Sara", "email": "sara@test.local"}, headers=auth)
+    token = client.post("/api/auth/login", json={"email": "sara@test.local", "password": member["password"]}).json()
+    sara = {"Authorization": f"Bearer {token['token']}"}
+
+    # One vote each for the set dish and another: equal, so the set dish stays.
+    assert vote(auth, "Aloo Gobi")["menu"]["dish"] == "Aloo Gobi"
+    assert vote(ali, "Chana Daal")["menu"]["dish"] == "Aloo Gobi"
+    # More votes than the set dish wins, even with a disliked food.
+    vote(auth, "Bhindi Masala")
+    page = vote(sara, "Bhindi Masala")
+    assert page["menu"]["dish"] == "Bhindi Masala" and page["menu"]["source"] == "vote"
+    assert page["set_dish"] == ids["Aloo Gobi"]
+    # Tie between two others that both beat the set dish: the one without a disliked food wins.
+    assert vote(sara, "Chana Daal")["menu"]["dish"] == "Chana Daal"
+    vote(sara, "Matar Pulao")
+    assert vote(auth, "Bhindi Masala")["menu"]["dish"] == "Chana Daal"  # all 1: Ali voted first of the liked
+    # Withdrawing votes brings the set dish back.
+    client.delete("/api/vote", headers=sara)
+    client.delete("/api/vote", headers=auth)
+    page = client.delete("/api/vote", headers=ali).json()
+    assert page["menu"]["dish"] == "Aloo Gobi" and page["menu"]["source"] == "manual"
+    vote(ali, "Chana Daal")
+
+    member_id = client.get("/api/members", headers=auth).json()[0]["id"]
+    client.delete(f"/api/members/{member_id}", headers=auth)
+    assert client.get("/api/vote", headers=ali).status_code == 401
+    with new_session() as db:
+        save_settings(db, saved)
+        db.commit()
+
+    Vote.__table__.drop(get_engine())  # as after deploying a version with a new table
+    ensure_tables()
+    assert inspect(get_engine()).has_table("votes")
