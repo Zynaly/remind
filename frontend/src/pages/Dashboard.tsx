@@ -80,7 +80,7 @@ export default function Dashboard() {
                     </p>
                     {(isNext || isToday) && <p className="text-[10px] font-bold uppercase tracking-wide text-brand-700">{isNext ? "Tomorrow" : "Today"}</p>}
                     <p className="px-2 text-xs font-semibold">{d.dish ?? d.category}</p>
-                    <p className="px-2 text-[11px] text-slate-500">{d.dish ? d.category : past ? "No record" : "Not chosen yet"}</p>
+                    {(d.dish || !past) && <p className="px-2 text-[11px] text-slate-500">{d.dish ? d.category : "Dish picked a day before"}</p>}
                   </div>
                 );
               })}
