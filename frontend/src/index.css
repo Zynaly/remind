@@ -46,23 +46,28 @@
 }
 
 [data-theme="karahi"] {
-  --color-brand-50: #33201a;
-  --color-brand-100: #4a2b1c;
-  --color-brand-500: #f97c2b;
-  --color-brand-600: #e2661a;
-  --color-brand-700: #ffa15c;
-  --color-surface: #221b17;
-  --color-page: #15100e;
-  --color-side: #1d1613;
-  --color-side-2: #0e0a09;
-  --color-slate-50: #2a221d;
-  --color-slate-100: #302620;
-  --color-slate-200: #3b2f28;
-  --color-slate-300: #524238;
-  --color-slate-400: #8d7a6c;
-  --color-slate-500: #b09d8e;
-  --color-slate-600: #cdbbad;
-  --color-slate-900: #f7ece2;
+  /* Neutral charcoal so the food photos and the saffron accent stand out. */
+  --color-brand-50: #2b2119;
+  --color-brand-100: #43301d;
+  --color-brand-500: #ff8a3d;
+  --color-brand-600: #dd610f;
+  --color-brand-700: #ffac6b;
+  --color-surface: #1a1e26;
+  --color-page: #101217;
+  --color-side: #252a36;
+  --color-side-2: #171a22;
+  --color-slate-50: #20252f;
+  --color-slate-100: #272d39;
+  --color-slate-200: #313846;
+  --color-slate-300: #444d5e;
+  --color-slate-400: #8c96a8;
+  --color-slate-500: #a9b2c2;
+  --color-slate-600: #c9d0dc;
+  --color-slate-900: #f4f6fa;
+  --color-red-600: #ff7b7b;
+  --color-green-600: #4fd68a;
+  --color-amber-600: #f7c04a;
+  --color-amber-700: #f7c04a;
   color-scheme: dark;
 }
 

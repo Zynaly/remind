@@ -3,7 +3,7 @@ import { useState } from "react";
 const THEMES = [
   { id: "masala", label: "Masala", color: "#ee7326" },
   { id: "sabzi", label: "Sabzi", color: "#2fa35a" },
-  { id: "karahi", label: "Karahi (dark)", color: "#221b17" },
+  { id: "karahi", label: "Karahi (dark)", color: "#252a36" },
 ];
 
 export function applyTheme(id = localStorage.getItem("theme") ?? "masala") {
