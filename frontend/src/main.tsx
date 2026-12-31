@@ -39,6 +39,18 @@ const memberPages = ["/vote", "/password"];
 
 applyTheme();
 
+/** Shown to everyone who signs in on 1 and 2 January, Pakistan time. */
+function NewYear() {
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" }); // YYYY-MM-DD
+  if (!/-01-0[12]$/.test(today)) return null;
+  return (
+    <div className="mb-5 rounded-2xl bg-linear-to-r from-brand-600 to-brand-500 p-4 text-center text-white shadow-lg">
+      <p className="font-display text-2xl font-bold">🎉 Happy New Year {today.slice(0, 4)}! 🎉</p>
+      <p className="text-sm text-white/90">Naya saal mubarak! May it be full of good food and good company.</p>
+    </div>
+  );
+}
+
 function Layout() {
   const navigate = useNavigate();
   const [version, setVersion] = useState(0); // bumping it reloads the current page's data
@@ -79,7 +91,7 @@ function Layout() {
           </div>
         </div>
       </aside>
-      <main className="mx-auto w-full min-w-0 max-w-6xl p-4 pb-24 md:p-8 md:pb-24"><div key={version}><Outlet /></div></main>
+      <main className="mx-auto w-full min-w-0 max-w-6xl p-4 pb-24 md:p-8 md:pb-24"><NewYear /><div key={version}><Outlet /></div></main>
       {!member && <ChatWidget onChange={() => setVersion((v) => v + 1)} />}
     </div>
   );
