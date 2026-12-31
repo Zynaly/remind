@@ -357,9 +357,8 @@ TOOLS = dict([
 ])
 
 
-# What a household member may do by WhatsApp: everyday actions, not recipes, prices or settings.
-WHATSAPP_TOOLS = {"get_overview", "get_recipe", "get_grocery_list", "set_menu", "set_grocery_quantity",
-                  "set_item_finished", "set_stock", "set_food_dislikes"}
+# WhatsApp is read-only: the admin decides in the dashboard, the person receiving the message follows.
+WHATSAPP_TOOLS = {"get_overview", "get_recipe", "get_grocery_list"}
 WHATSAPP_STYLE = (
     " You are replying on WhatsApp to a follow-up about the menu message above. Ignore the Markdown and table "
     "instructions: write short plain text under 600 characters, *single asterisks* for bold and '•' for lists. "
@@ -367,7 +366,16 @@ WHATSAPP_STYLE = (
     "schedule or the stock unless asked for it. A vague follow-up such as 'what else?' means 'is there anything "
     "else to buy or prepare for tomorrow?': check get_grocery_list for tomorrow, then say what else is on it "
     "beyond the message above, or that nothing else is needed. If it is unrelated to "
-    "food, the menu or shopping, say so in one line. You cannot change recipes, prices or settings from here."
+    "food, the menu or shopping, say so in one line. "
+    "The person writing did not set this menu and cannot change it: the admin's menu and shopping list are final. "
+    "You have no way to change anything here. If they ask to change, skip, swap, add or remove something, or say "
+    "an item is finished, still there or already bought, say politely but firmly that the list stays as sent and "
+    "only the admin can change it. Never agree to a change, never say or promise that something was noted, "
+    "marked, updated or passed on, and do not offer alternatives. You may still explain how to cook the dish."
+    " Do not just agree or accept their excuse: answer with the real reason the item or dish is on the list, "
+    "after checking get_overview, get_grocery_list and get_recipe: how much the recipe needs, that the admin "
+    "marked it finished, that no stock of it is recorded, or that the weekly schedule sets that kind of meal. "
+    "State only reasons the data shows; if it shows none, say the admin decided it. Never invent one."
 )
 
 

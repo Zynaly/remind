@@ -8,7 +8,7 @@ import { Button, Card, Chip, Photo, Status, Title, useAction, useFetch } from ".
 
 interface Data {
   today: string; household_size: number; tomorrow_menu: Menu | null;
-  coming_days: { date: string; dish: string | null; category: string }[];
+  week: { date: string; dish: string | null; category: string }[];
   inventory: { total: number; in_stock: number; low: string[] };
   pending: Line[]; estimated_cost: number; activity: { id: number; message: string; at: string }[];
 }
@@ -34,6 +34,8 @@ export default function Dashboard() {
   const next = data?.tomorrow_menu;
   const format = (date: string, options: Intl.DateTimeFormatOptions) =>
     new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });
+
+  const tomorrow = data && new Date(Date.parse(`${data.today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
   return (
     <>
@@ -63,16 +65,25 @@ export default function Dashboard() {
             <Stat icon={<Wallet size={20} />} label="Estimated PKR" value={data.estimated_cost.toLocaleString()} to="/grocery" />
           </div>
 
-          <Card title="Coming up" actions={<Link className="text-sm font-semibold text-brand-700" to="/schedule">Edit weekly menu</Link>}>
+          <Card title={`This week · ${format(data.week[0].date, { day: "numeric", month: "short" })} to ${format(data.week[6].date, { day: "numeric", month: "short" })}`}
+            actions={<Link className="text-sm font-semibold text-brand-700" to="/schedule">Edit weekly menu</Link>}>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-              {data.coming_days.map((d, i) => (
-                <div key={d.date} className={`overflow-hidden rounded-2xl border pb-3 text-center ${i === 0 ? "border-brand-500 bg-brand-50" : "border-slate-200"}`}>
-                  <Photo src={dishPhoto(d.dish ?? d.category)} className="mb-2 h-20 w-full" />
-                  <p className={`text-xs font-bold uppercase ${i === 0 ? "text-brand-700" : "text-slate-400"}`}>{i === 0 ? "Tomorrow" : format(d.date, { weekday: "short", day: "numeric" })}</p>
-                  <p className="px-2 text-xs font-semibold">{d.dish ?? d.category}</p>
-                  <p className="px-2 text-[11px] text-slate-500">{d.dish ? d.category : "Not chosen yet"}</p>
-                </div>
-              ))}
+              {data.week.map((d) => {
+                const past = d.date < data.today;
+                const isToday = d.date === data.today;
+                const isNext = d.date === tomorrow;
+                return (
+                  <div key={d.date} className={`overflow-hidden rounded-2xl border pb-3 text-center ${isNext ? "border-brand-500 bg-brand-50" : "border-slate-200"} ${past ? "opacity-60" : ""}`}>
+                    <Photo src={dishPhoto(d.dish ?? d.category)} className="mb-2 h-20 w-full" />
+                    <p className={`text-xs font-bold uppercase ${isNext || isToday ? "text-brand-700" : "text-slate-400"}`}>
+                      {format(d.date, { weekday: "short", day: "numeric" })}
+                    </p>
+                    {(isNext || isToday) && <p className="text-[10px] font-bold uppercase tracking-wide text-brand-700">{isNext ? "Tomorrow" : "Today"}</p>}
+                    <p className="px-2 text-xs font-semibold">{d.dish ?? d.category}</p>
+                    <p className="px-2 text-[11px] text-slate-500">{d.dish ? d.category : past ? "No record" : "Not chosen yet"}</p>
+                  </div>
+                );
+              })}
             </div>
           </Card>
 

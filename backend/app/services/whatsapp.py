@@ -1,7 +1,6 @@
 """WhatsApp service: webhook, manual send, message log and the scheduled job."""
 import json
 import logging
-import re
 from datetime import date, timedelta
 
 import httpx
@@ -54,8 +53,15 @@ def verify(mode: str = Query("", alias="hub.mode"), token: str = Query("", alias
 
 
 FOLLOW_UPS = 3
-# Short commands the rules carry out exactly; everything else is a question for Gemini.
-DIRECT = {"add_item", "purchased", "remove_item", "change_dish"}
+# Anything that would change the menu, list or stock. The admin does these in the dashboard.
+CHANGES = {"add_item", "purchased", "remove_item", "change_dish"}
+FINAL = ("Menu aur list final hai, is mein tabdeeli sirf admin kar sakta hai.\n"
+         "The menu and list are final; only the admin can change them.")
+HELP = """You can ask me:
+- tomorrow's menu
+- grocery list
+- how much rice?
+- how to cook the dish"""
 
 
 def since_last_menu(db: Session, phone: str) -> list[MessageLog]:
@@ -70,19 +76,22 @@ def since_last_menu(db: Session, phone: str) -> list[MessageLog]:
 
 
 def answer(db: Session, text: str, conversation: list[MessageLog]) -> str:
-    command = commands.parse_rules(text)
-    direct = command and command["intent"] in DIRECT and not re.search(r"finish|khatam", text, re.I)
-    if not direct and load_settings(db).gemini_enabled:
+    if load_settings(db).gemini_enabled:
         history = [{"role": "user", "text": "(The daily menu message follows.)"}] + [
             {"role": "user" if m.direction == "in" else "assistant", "text": m.body[:1500]}
             for m in conversation[-8:] if m.body]
         db.commit()  # the assistant works in its own transactions
         result = assistant.chat(history, whatsapp=True)
         db.expire_all()
-        if not result.get("failed") or result["actions"]:
+        if not result.get("failed"):
             return result["reply"]
-    # Exact commands, and the fallback when Gemini is off or not answering.
-    return commands.execute(db, command or commands.parse_with_ai(text), generate_via_menu_service)
+    # Fallback when Gemini is off or not answering.
+    command = commands.parse_rules(text) or commands.parse_with_ai(text)
+    if command["intent"] in CHANGES:
+        return FINAL
+    if command["intent"] == "help":
+        return HELP
+    return commands.execute(db, command, generate_via_menu_service)
 
 
 def handle_message(db: Session, message: dict) -> None:

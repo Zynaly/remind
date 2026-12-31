@@ -212,16 +212,17 @@ def test_long_lasting_items_are_bought_only_when_finished_and_reset_after_sendin
         db.rollback()
 
 
-def test_dashboard_week_starts_tomorrow_and_shows_the_planned_dish(auth):
+def test_dashboard_week_runs_monday_to_sunday_and_shows_the_planned_dish(auth):
     with new_session() as db:
         tomorrow = grocery.tomorrow(db)
         planned = planning.generate(db, tomorrow)
         db.commit()
         dish = planned.recipe_name
     data = TestClient(cms.app).get("/api/dashboard", headers=auth).json()
-    first = data["coming_days"][0]
-    assert (first["date"], first["dish"]) == (tomorrow.isoformat(), dish)
-    assert data["tomorrow_menu"]["dish"] == dish and len(data["coming_days"]) == 7
+    week = data["week"]
+    assert len(week) == 7 and date.fromisoformat(week[0]["date"]).weekday() == 0
+    assert next(d["dish"] for d in week if d["date"] == tomorrow.isoformat()) == dish
+    assert data["tomorrow_menu"]["dish"] == dish
 
 
 def test_only_three_follow_ups_are_answered_after_each_menu(monkeypatch):
@@ -255,5 +256,22 @@ def test_only_three_follow_ups_are_answered_after_each_menu(monkeypatch):
         ask(5)
         assert len(replies) == 4
         settings.recipients = before
+        save_settings(db, settings)
+        db.commit()
+
+
+def test_whatsapp_cannot_change_anything():
+    from app.core import assistant
+    from app.core.settings import load_settings, save_settings
+
+    assert assistant.WHATSAPP_TOOLS == {"get_overview", "get_recipe", "get_grocery_list"}
+    with new_session() as db:
+        settings = load_settings(db)
+        settings.gemini_enabled = False
+        save_settings(db, settings)
+        db.commit()
+        for text in ("add 2 kg onion", "remove onion", "bought all", "change dish"):
+            assert whatsapp.answer(db, text, []) == whatsapp.FINAL
+        settings.gemini_enabled = True
         save_settings(db, settings)
         db.commit()

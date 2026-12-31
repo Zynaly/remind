@@ -40,7 +40,7 @@ GREETING = "Assalam o Alaikum! 🍽️"
 def daily_text(db: Session, menu: DailyMenu) -> str:
     """Daily message when no approved template is configured."""
     return (f"{GREETING}\n\n{menu_text(menu)}\n\n{grocery_text(db, menu)}\n\n"
-            "Reply *help* to make changes. Happy cooking! 👩‍🍳")
+            "Reply *help* if you have a question. Happy cooking! 👩‍🍳")
 
 
 def template_params(db: Session, menu: DailyMenu) -> list[str]:
