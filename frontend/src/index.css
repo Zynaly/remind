@@ -79,3 +79,17 @@
   td { @apply border-t border-slate-100 px-3 py-3 text-sm; }
   tbody tr { @apply transition-colors hover:bg-slate-50; }
 }
+
+/* Markdown in the assistant's replies. */
+.chat-md > * + * { margin-top: 0.5rem; }
+.chat-md ul { list-style: disc; padding-left: 1.1rem; }
+.chat-md ol { list-style: decimal; padding-left: 1.1rem; }
+.chat-md h1, .chat-md h2, .chat-md h3 { font-size: 0.95rem; font-weight: 700; }
+.chat-md .chat-table { overflow-x: auto; border: 1px solid var(--color-slate-200); border-radius: 0.75rem; }
+.chat-md table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.chat-md th, .chat-md td { padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; }
+.chat-md th { background: var(--color-slate-100); font-weight: 700; }
+.chat-md tbody tr { border-top: 1px solid var(--color-slate-200); }
+
+/* Faint vegetables and meals behind the chat messages. */
+.chat-bg { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22200%22%20height%3D%22200%22%20font-size%3D%2228%22%20opacity%3D%220.1%22%3E%3Ctext%20x%3D%2218%22%20y%3D%2234%22%20transform%3D%22rotate%28-15%2032%2024%29%22%3E%F0%9F%A5%95%3C/text%3E%3Ctext%20x%3D%2292%22%20y%3D%2222%22%20transform%3D%22rotate%2810%20106%2012%29%22%3E%F0%9F%8D%85%3C/text%3E%3Ctext%20x%3D%22160%22%20y%3D%2248%22%20transform%3D%22rotate%28-8%20174%2038%29%22%3E%F0%9F%A7%85%3C/text%3E%3Ctext%20x%3D%2252%22%20y%3D%22100%22%20transform%3D%22rotate%288%2066%2090%29%22%3E%F0%9F%8D%B2%3C/text%3E%3Ctext%20x%3D%22130%22%20y%3D%22104%22%20transform%3D%22rotate%28-20%20144%2094%29%22%3E%F0%9F%AB%91%3C/text%3E%3Ctext%20x%3D%2212%22%20y%3D%22166%22%20transform%3D%22rotate%2818%2026%20156%29%22%3E%F0%9F%8C%B6%EF%B8%8F%3C/text%3E%3Ctext%20x%3D%2296%22%20y%3D%22178%22%20transform%3D%22rotate%28-10%20110%20168%29%22%3E%F0%9F%A5%A6%3C/text%3E%3Ctext%20x%3D%22166%22%20y%3D%22158%22%20transform%3D%22rotate%2812%20180%20148%29%22%3E%F0%9F%8D%9A%3C/text%3E%3C/svg%3E"); background-size: 200px; }

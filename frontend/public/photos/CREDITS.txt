@@ -1,0 +1,191 @@
+Photographs used in this app. Each was cropped and resized from the original.
+
+tomato.webp
+  File:Tomato je.jpg by Softeis
+  CC BY-SA 3.0 http://creativecommons.org/licenses/by-sa/3.0/
+  https://commons.wikimedia.org/wiki/File:Tomato_je.jpg
+
+potato.webp
+  File:Aardappel 'Doré' (Solanum tuberosum 'Doré').jpg by Rasbak
+  CC BY-SA 3.0 http://creativecommons.org/licenses/by-sa/3.0/
+  https://commons.wikimedia.org/wiki/File:Aardappel_%27Dor%C3%A9%27_(Solanum_tuberosum_%27Dor%C3%A9%27).jpg
+
+carrot.webp
+  File:Carrots at Ljubljana Central Market.JPG by domdomegg
+  CC BY 4.0 https://creativecommons.org/licenses/by/4.0
+  https://commons.wikimedia.org/wiki/File:Carrots_at_Ljubljana_Central_Market.JPG
+
+okra.webp
+  File:Oklahoma-grown okra.jpg by Geo Lightspeed7
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Oklahoma-grown_okra.jpg
+
+peas.webp
+  File:(Pisum sativum), A pea is a most commonly green.JPG by David Adam Kess
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:(Pisum_sativum),_A_pea_is_a_most_commonly_green.JPG
+
+green-beans.webp
+  File:Signal-2023-08-05-204959 003.jpg by Klaurson
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Signal-2023-08-05-204959_003.jpg
+
+ginger.webp
+  File:Ginger tea.jpg by congerdesign
+  CC0 http://creativecommons.org/publicdomain/zero/1.0/deed.en
+  https://commons.wikimedia.org/wiki/File:Ginger_tea.jpg
+
+garlic.webp
+  File:All Garlic Ail Ajo.jpg by Unknown
+  CC BY-SA 3.0 http://creativecommons.org/licenses/by-sa/3.0/
+  https://commons.wikimedia.org/wiki/File:All_Garlic_Ail_Ajo.jpg
+
+coriander.webp
+  File:A scene of Coriander leaves.JPG by Thamizhpparithi Maari
+  CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0
+  https://commons.wikimedia.org/wiki/File:A_scene_of_Coriander_leaves.JPG
+
+yogurt.webp
+  File:Joghurt.jpg by No machine-readable author provided. Rainer Zenz assumed (based on copyright cla
+  CC BY-SA 3.0 http://creativecommons.org/licenses/by-sa/3.0/
+  https://commons.wikimedia.org/wiki/File:Joghurt.jpg
+
+cooking-oil.webp
+  File:Olive oil from Oneglia.jpg by Lemone
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Olive_oil_from_Oneglia.jpg
+
+salt.webp
+  File:Himalayan salt (coarse).jpg by Ivar Leidus
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Himalayan_salt_(coarse).jpg
+
+turmeric.webp
+  File:Turmeric-powder.jpg by Sanjay Acharya
+  CC BY-SA 3.0 http://creativecommons.org/licenses/by-sa/3.0/
+  https://commons.wikimedia.org/wiki/File:Turmeric-powder.jpg
+
+cumin.webp
+  File:Sa cumin.jpg by Sanjay Acharya
+  CC BY-SA 3.0 http://creativecommons.org/licenses/by-sa/3.0/
+  https://commons.wikimedia.org/wiki/File:Sa_cumin.jpg
+
+red-chilli-powder.webp
+  File:2014 Dried chilli flakes.jpg by Takeaway
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:2014_Dried_chilli_flakes.jpg
+
+garam-masala.webp
+  File:Garam Masala.JPG by Miansari66
+  Public domain
+  https://commons.wikimedia.org/wiki/File:Garam_Masala.JPG
+
+black-pepper.webp
+  File:4 color mix of peppercorns.jpg by Ragesoss
+  CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0
+  https://commons.wikimedia.org/wiki/File:4_color_mix_of_peppercorns.jpg
+
+basmati-rice.webp
+  File:Rice in Electric Cooker.jpg by SnapMeUp
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Rice_in_Electric_Cooker.jpg
+
+chana-split.webp
+  File:Bengal gram, chickpea ( ছোলার ডাল).JPG by Atudu
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Bengal_gram,_chickpea_(_%E0%A6%9B%E0%A7%8B%E0%A6%B2%E0%A6%BE%E0%A6%B0_%E0%A6%A1%E0%A6%BE%E0%A6%B2).JPG
+
+moong-split.webp
+  File:Mung beans (Vigna radiata).jpg by Ivar Leidus
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Mung_beans_(Vigna_radiata).jpg
+
+lobia.webp
+  File:Black-eyed peas close up.jpg by Jud McCranie
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Black-eyed_peas_close_up.jpg
+
+kala-chana.webp
+  File:Chickpea in black colour.jpg by Thamizhpparithi Maari
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Chickpea_in_black_colour.jpg
+
+wheat-flour.webp
+  File:Atta flour.jpg by Nga Ahorangi
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Atta_flour.jpg
+
+onion.webp
+  File:ARS red onion.jpg by Stephen Ausmus, USDA ARS
+  Public domain
+  https://commons.wikimedia.org/wiki/File:ARS_red_onion.jpg
+
+thali.webp
+  File:'0' A thali, meal served in India.jpg by J
+  CC BY-SA 2.0 https://creativecommons.org/licenses/by-sa/2.0
+  https://commons.wikimedia.org/wiki/File:%270%27_A_thali,_meal_served_in_India.jpg
+
+aloo-gobi.webp
+  aloo gobi by rjw1
+  CC BY-SA 2.0 https://creativecommons.org/licenses/by-sa/2.0/
+  https://www.flickr.com/photos/48524258@N00/8545270683
+
+bhindi-masala.webp
+  File:Bhindi Masala.jpg by Monali.mishra
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Bhindi_Masala.jpg
+
+aloo-matar.webp
+  File:Aloo Matar.JPG by Zeel Patel
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Aloo_Matar.JPG
+
+matar-pulao.webp
+  File:Chinese Chawal in Basmati.jpg by Khalid Mahmood
+  CC BY-SA 3.0 http://creativecommons.org/licenses/by-sa/3.0/
+  https://commons.wikimedia.org/wiki/File:Chinese_Chawal_in_Basmati.jpg
+
+chana-daal.webp
+  File:Dal Tadka 01 (36779549481).jpg by Bharat Mirchandani from Mumbai, India
+  CC BY-SA 2.0 https://creativecommons.org/licenses/by-sa/2.0
+  https://commons.wikimedia.org/wiki/File:Dal_Tadka_01_(36779549481).jpg
+
+moong-daal.webp
+  File:Dall Khichdi.jpg by Rpande
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Dall_Khichdi.jpg
+
+masoor-daal.webp
+  File:Ezogelin soup, bread, and water.jpg by Matt Krause from Istanbul, Turkey
+  CC BY 2.0 https://creativecommons.org/licenses/by/2.0
+  https://commons.wikimedia.org/wiki/File:Ezogelin_soup,_bread,_and_water.jpg
+
+chicken-salan.webp
+  File:Chicken Dry Curry - Howrah 2015-04-26 8515.JPG by Biswarup Ganguly
+  CC BY 3.0 https://creativecommons.org/licenses/by/3.0
+  https://commons.wikimedia.org/wiki/File:Chicken_Dry_Curry_-_Howrah_2015-04-26_8515.JPG
+
+aloo-chicken.webp
+  File:Kaeng matsaman kai.JPG by Takeaway
+  CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0
+  https://commons.wikimedia.org/wiki/File:Kaeng_matsaman_kai.JPG
+
+vegetable-pulao.webp
+  File:"Hyderabadi Dum Biryani".jpg by Mahi Tatavarty
+  CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:%22Hyderabadi_Dum_Biryani%22.jpg
+
+lobia-masala.webp
+  File:Lobia Curry.JPG by Miansari66
+  CC0 http://creativecommons.org/publicdomain/zero/1.0/deed.en
+  https://commons.wikimedia.org/wiki/File:Lobia_Curry.JPG
+
+kala-chana-curry.webp
+  File:Choleindia.jpg by kspoddar
+  CC BY-SA 2.0 https://creativecommons.org/licenses/by-sa/2.0
+  https://commons.wikimedia.org/wiki/File:Choleindia.jpg
+
+chicken-karahi.webp
+  File:Punjabi Chicken Karahi.JPG by Miansari66
+  Public domain
+  https://commons.wikimedia.org/wiki/File:Punjabi_Chicken_Karahi.JPG

@@ -41,19 +41,19 @@ export default function Dashboard() {
       <Status error={error || week.error || action.error} notice={action.notice} loading={loading} />
       {data && (
         <>
-          <section className="relative mb-5 overflow-hidden rounded-3xl bg-linear-to-br from-side to-side-2 p-6 text-white shadow-lg md:p-8">
-            <Photo src={dishPhoto(next?.dish ?? "")} className="absolute -right-10 -top-10 h-48 w-48 rounded-full opacity-30 md:right-8 md:top-1/2 md:h-60 md:w-60 md:-translate-y-1/2 md:opacity-100 md:shadow-2xl md:ring-8 md:ring-white/10" />
-            <div className="relative max-w-xl md:min-h-60">
+          <section className="relative mb-5 overflow-hidden rounded-2xl bg-linear-to-br from-side to-side-2 p-5 text-white shadow-lg">
+            <Photo src={dishPhoto(next?.dish ?? "")} className="absolute -right-8 -top-8 h-32 w-32 rounded-full opacity-30 md:right-6 md:top-1/2 md:h-36 md:w-36 md:-translate-y-1/2 md:opacity-100 md:shadow-xl md:ring-4 md:ring-white/10" />
+            <div className="relative max-w-xl">
               <p className="text-xs font-bold uppercase tracking-widest text-white/50">Tomorrow's meal</p>
-              <h2 className="mt-2 text-4xl font-bold">{next?.dish ?? "Not planned yet"}</h2>
-              <p className="mt-2 text-sm text-white/65">{next ? `${next.category} · ${next.reason}` : "Generate a suggestion from your recipes."}</p>
-              <div className="mt-5 flex flex-wrap gap-2">
+              <h2 className="mt-1 text-2xl font-bold md:text-3xl">{next?.dish ?? "Not planned yet"}</h2>
+              <p className="mt-1 text-sm text-white/65">{next ? `${next.category} · ${next.reason}` : "Generate a suggestion from your recipes."}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
                 <Button disabled={action.busy} onClick={() => generate(!!next)}>
                   <RefreshCw size={15} className={action.busy ? "animate-spin" : ""} />{next ? "Suggest another" : "Generate"}
                 </Button>
                 <Button variant="plain" className="text-slate-900" disabled={action.busy || !next} onClick={send}><Send size={15} />Send to WhatsApp</Button>
               </div>
-              <p className="mt-5 text-sm text-white/65">Today: <span className="font-semibold text-white">{data.today_menu?.dish ?? "no menu recorded"}</span></p>
+              <p className="mt-3 text-sm text-white/65">Today: <span className="font-semibold text-white">{data.today_menu?.dish ?? "no menu recorded"}</span></p>
             </div>
           </section>
 

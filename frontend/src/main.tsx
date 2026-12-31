@@ -47,7 +47,7 @@ function Layout() {
           </div>
           <div className="md:hidden"><ThemePicker /></div>
         </div>
-        <nav className="flex gap-1 overflow-x-auto md:min-h-0 md:flex-1 md:flex-col md:overflow-y-auto md:[scrollbar-width:none]">
+        <nav className="flex gap-1 overflow-x-auto md:min-h-0 md:flex-1 md:flex-col md:overflow-y-auto [scrollbar-width:none]">
           {pages.map(([path, label, , Icon]) => (
             <NavLink key={path} to={path} end={path === "/"} className={({ isActive }) =>
               `flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-medium transition md:[@media(max-height:760px)]:py-1.5 ${isActive
