@@ -1,0 +1,136 @@
+import hashlib
+import hmac
+import json
+import os
+import tempfile
+from datetime import date, timedelta
+
+os.environ.update(
+    DATABASE_URL="sqlite:///" + tempfile.mktemp(suffix=".db").replace("\\", "/"),
+    JWT_SECRET="x" * 40, ENCRYPTION_KEY="e" * 40,
+    CRON_SECRET="cron-secret-value", INTERNAL_API_KEY="internal", GEMINI_API_KEY="",
+    WHATSAPP_APP_SECRET="appsecret", WHATSAPP_VERIFY_TOKEN="verify", WHATSAPP_ACCESS_TOKEN="",
+)
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core import commands, engine, grocery, planning, secret_store
+from app.core.errors import DomainError
+from app.db import new_session
+from app.models import Secret, User
+from app.security import hash_password
+from app.seed import seed
+from app.services import cms, inventory, menu, whatsapp
+
+
+@pytest.fixture(scope="module", autouse=True)
+def database():
+    seed()
+    with new_session() as db:
+        db.add(User(email="admin@test.local", password_hash=hash_password("password-123456")))
+        db.commit()
+
+
+@pytest.fixture(scope="module")
+def auth():
+    r = TestClient(cms.app).post("/api/auth/login",
+                                 json={"email": "admin@test.local", "password": "password-123456"})
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+def test_scaling_and_units():
+    assert engine.scale(1000, 4, 6) == 1500
+    assert engine.to_base(1.5, "kg", "g") == 1500
+    with pytest.raises(DomainError):
+        engine.to_base(1, "l", "g")
+
+
+def test_shortage_and_cost():
+    assert engine.shortage(1000, 500) == 500
+    assert engine.shortage(100, 500) == 0
+    assert engine.cost(500, 100, 1000) == 50
+
+
+def test_endpoints_need_login():
+    for app, path in [(cms.app, "/api/recipes"), (inventory.app, "/api/inventory"), (menu.app, "/api/menu/history")]:
+        assert TestClient(app).get(path).status_code == 401
+    assert TestClient(menu.app).post("/internal/generate", json={}).status_code == 401
+    assert TestClient(whatsapp.app).get("/api/cron/daily").status_code == 401
+
+
+def test_menu_to_purchase_to_cooked(auth):
+    stock = TestClient(inventory.app)
+    potato = next(i for i in stock.get("/api/inventory", headers=auth).json() if i["name"] == "Potato")
+    stock.put(f"/api/inventory/{potato['id']}", headers=auth, json={**potato, "quantity": 100})
+
+    with new_session() as db:
+        today = grocery.local_today(db)
+        monday = today + timedelta(days=(7 - today.weekday()) % 7 or 7)
+        m = planning.generate(db, monday)
+        assert m.category_name == "Vegetables"
+        assert planning.generate(db, monday).id == m.id  # idempotent
+        db.commit()
+
+        lines = grocery.shopping_list(db, m)["lines"]
+        for line in lines:
+            assert line["to_buy"] == engine.shortage(line["required"], line["available"])
+        assert grocery.mark_purchased(db, m)
+        assert grocery.mark_purchased(db, m) == []  # repeating adds nothing
+        db.commit()
+        with pytest.raises(DomainError):
+            grocery.mark_cooked(db, m)  # future menu
+
+        current = planning.generate(db, today, force=True)
+        db.commit()
+        grocery.mark_cooked(db, current)
+        db.commit()
+        with pytest.raises(DomainError):
+            grocery.mark_cooked(db, current)
+
+
+def test_message_rules():
+    assert commands.parse_rules("Tomorrow's menu")["intent"] == "tomorrow_menu"
+    assert commands.parse_rules("What do we need for tomorrow?")["intent"] == "grocery_list"
+    assert commands.parse_rules("Remove onions because we already have them.")["item"] == "onions"
+    assert commands.parse_rules("How much chicken do we need")["item"] == "chicken"
+    assert commands.parse_rules("add 2 kg onion") == {"intent": "add_item", "quantity": 2.0, "unit": "kg", "item": "onion"}
+
+
+def test_webhook_signature_and_dedup(auth):
+    client = TestClient(whatsapp.app)
+    settings = TestClient(cms.app).get("/api/settings", headers=auth).json()["settings"]
+    TestClient(cms.app).put("/api/settings", headers=auth, json={**settings, "recipients": ["+92 300 1234567"]})
+    body = json.dumps({"entry": [{"changes": [{"value": {"messages": [
+        {"id": "wamid.1", "from": "923001234567", "text": {"body": "help"}}]}}]}]}).encode()
+    assert client.post("/api/whatsapp/webhook", content=body).status_code == 401
+    signature = "sha256=" + hmac.new(b"appsecret", body, hashlib.sha256).hexdigest()
+    for _ in range(2):
+        assert client.post("/api/whatsapp/webhook", content=body,
+                           headers={"x-hub-signature-256": signature}).status_code == 200
+    log = client.get("/api/whatsapp/messages", headers=auth).json()
+    assert [m["direction"] for m in log].count("in") == 1
+
+
+def test_essentials_are_added_to_the_list(auth):
+    client = TestClient(cms.app)
+    item = next(i for i in TestClient(inventory.app).get("/api/inventory", headers=auth).json() if i["name"] == "Yogurt")
+    assert client.put("/api/essentials", headers=auth, json=[{"item_id": item["id"], "quantity": 500}]).status_code == 200
+    with new_session() as db:
+        m = planning.generate(db, grocery.tomorrow(db), force=True)
+        db.commit()
+        assert grocery.requirements(db, m)[item["id"]] >= 500
+
+
+def test_secrets_are_encrypted():
+    with new_session() as db:
+        secret_store.put(db, "gemini_api_key", "plain-key-value")
+        db.commit()
+        assert "plain-key-value" not in db.get(Secret, "gemini_api_key").value
+        assert secret_store.read(db, "gemini_api_key") == "plain-key-value"
+
+
+def test_account_change_needs_current_password(auth):
+    client = TestClient(cms.app)
+    body = {"current_password": "wrong", "email": "admin@test.local", "new_password": "another-password"}
+    assert client.put("/api/account", headers=auth, json=body).status_code == 403

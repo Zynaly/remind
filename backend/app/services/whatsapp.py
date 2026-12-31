@@ -1,0 +1,137 @@
+"""WhatsApp service: webhook, manual send, message log and the scheduled job."""
+import json
+import logging
+from datetime import date
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import PlainTextResponse
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
+
+from ..config import get_config
+from ..core import commands, notify, whatsapp
+from ..core.errors import DomainError
+from ..core.settings import load_settings
+from ..db import get_db, new_session
+from ..models import MessageLog
+from ..security import require_admin, require_cron
+from ..web import create_app
+
+log = logging.getLogger(__name__)
+app = create_app("whatsapp")
+public = APIRouter(prefix="/api")
+api = APIRouter(prefix="/api/whatsapp", dependencies=[Depends(require_admin)])
+
+
+def generate_via_menu_service(day: date, **options) -> None:
+    config = get_config()
+    try:
+        response = httpx.post(
+            config.menu_service_url.rstrip("/") + "/internal/generate",
+            json={"date": day.isoformat(), **options},
+            headers={"x-internal-key": config.internal_api_key}, timeout=60)
+    except httpx.HTTPError:
+        raise DomainError("The menu service is unavailable, please try again", 503)
+    if response.status_code >= 400:
+        try:
+            detail = response.json()["detail"]
+        except (ValueError, KeyError, TypeError):
+            detail = "Menu generation failed"
+        raise DomainError(str(detail), response.status_code)
+
+
+@public.get("/whatsapp/webhook")
+def verify(mode: str = Query("", alias="hub.mode"), token: str = Query("", alias="hub.verify_token"),
+           challenge: str = Query("", alias="hub.challenge")):
+    expected = get_config().wa_verify_token
+    if mode == "subscribe" and expected and token == expected:
+        return PlainTextResponse(challenge)
+    raise HTTPException(403, "Verification failed")
+
+
+def handle_message(db: Session, message: dict) -> None:
+    phone, message_id = str(message.get("from", "")), message.get("id")
+    # Only configured household numbers may read or change data.
+    if not message_id or phone not in load_settings(db).recipients:
+        log.info("Ignored message from a number that is not configured")
+        return
+    interactive = message.get("interactive") or {}
+    text = ((message.get("text") or {}).get("body")
+            or (message.get("button") or {}).get("text")
+            or (interactive.get("button_reply") or interactive.get("list_reply") or {}).get("title") or "")
+    db.add(MessageLog(wa_message_id=message_id, direction="in", phone=phone,
+                      body=text[:2000], status="received"))
+    try:
+        db.commit()
+    except IntegrityError:  # Meta redelivered it
+        db.rollback()
+        return
+    try:
+        command = commands.parse_rules(text) or commands.parse_with_ai(text)
+        reply = commands.execute(db, command, generate_via_menu_service)
+        db.commit()
+    except DomainError as exc:
+        db.rollback()
+        reply = str(exc)
+    except Exception:
+        db.rollback()
+        log.exception("Failed to handle message")
+        reply = "Sorry, something went wrong. Please try again."
+    whatsapp.send_text(db, phone, reply)
+    db.commit()
+
+
+def process(payload: dict) -> None:
+    with new_session() as db:
+        for entry in payload.get("entry", []):
+            for change in entry.get("changes", []):
+                value = change.get("value", {})
+                for status in value.get("statuses", []):
+                    row = db.scalar(select(MessageLog).where(MessageLog.wa_message_id == status.get("id")))
+                    if row:
+                        row.status = str(status.get("status", ""))[:20]
+                        row.error = json.dumps(status.get("errors", ""))[:500] if status.get("errors") else ""
+                        db.commit()
+                for message in value.get("messages", []):
+                    handle_message(db, message)
+
+
+@public.post("/whatsapp/webhook")
+async def receive(request: Request):
+    body = await request.body()
+    if not whatsapp.valid_signature(body, request.headers.get("x-hub-signature-256", "")):
+        raise HTTPException(401, "Bad signature")
+    try:
+        payload = json.loads(body)
+        assert isinstance(payload, dict)
+    except (ValueError, AssertionError):
+        raise HTTPException(400, "Invalid payload")
+    await run_in_threadpool(process, payload)
+    return {"ok": True}
+
+
+@public.get("/cron/daily", dependencies=[Depends(require_cron)])
+def cron_daily(db: Session = Depends(get_db)):
+    return notify.run_daily(db, generate_via_menu_service)
+
+
+@api.post("/send")
+def send_now(db: Session = Depends(get_db)):
+    """Send tomorrow's menu now (skips recipients who already received it)."""
+    if not load_settings(db).recipients:
+        raise DomainError("Add at least one WhatsApp number in Settings")
+    return notify.run_daily(db, generate_via_menu_service, ignore_time=True)
+
+
+@api.get("/messages")
+def message_log(db: Session = Depends(get_db)):
+    rows = db.scalars(select(MessageLog).order_by(MessageLog.id.desc()).limit(50))
+    return [{"id": m.id, "direction": m.direction, "phone": m.phone, "body": m.body, "status": m.status,
+             "error": m.error, "at": m.created_at.isoformat() + "Z"} for m in rows]
+
+
+app.include_router(public)
+app.include_router(api)

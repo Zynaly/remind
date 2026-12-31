@@ -1,0 +1,57 @@
+x-backend: &backend
+  build: ./backend
+  image: mess-backend
+  env_file: .env
+  environment:
+    DATABASE_URL: ${LOCAL_DATABASE_URL:-postgresql://mess:mess@db:5432/mess}
+    MENU_SERVICE_URL: http://menu:80
+  restart: unless-stopped
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: mess, POSTGRES_PASSWORD: mess, POSTGRES_DB: mess }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U mess]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    command: [python, -m, app.seed]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  cms:
+    <<: *backend
+    command: [uvicorn, "app.services.cms:app", --host, 0.0.0.0, --port, "80"]
+  inventory:
+    <<: *backend
+    command: [uvicorn, "app.services.inventory:app", --host, 0.0.0.0, --port, "80"]
+  menu:
+    <<: *backend
+    command: [uvicorn, "app.services.menu:app", --host, 0.0.0.0, --port, "80"]
+  whatsapp:
+    <<: *backend
+    command: [uvicorn, "app.services.whatsapp:app", --host, 0.0.0.0, --port, "80"]
+  scheduler:
+    <<: *backend
+    command: [python, -m, app.scheduler]
+
+  frontend:
+    build: ./frontend
+    ports: ["127.0.0.1:8080:80"]
+    volumes:
+      - ./frontend/nginx.local.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on: [cms, inventory, menu, whatsapp]
+    restart: unless-stopped
+
+volumes:
+  pgdata:

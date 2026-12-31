@@ -1,0 +1,82 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useNavigate } from "react-router-dom";
+import { BookOpen, CalendarDays, CircleDot, MessageCircle, History as HistoryIcon, LayoutDashboard, LogOut, Package, Settings as SettingsIcon, ShoppingBasket } from "lucide-react";
+import "@fontsource-variable/fraunces";
+import "@fontsource-variable/plus-jakarta-sans";
+import { token } from "./api";
+import { applyTheme, ThemePicker } from "./theme";
+import "./index.css";
+import Dashboard from "./pages/Dashboard";
+import Essentials from "./pages/Essentials";
+import WhatsApp from "./pages/WhatsApp";
+import Grocery from "./pages/Grocery";
+import History from "./pages/History";
+import Inventory from "./pages/Inventory";
+import Login from "./pages/Login";
+import Recipes from "./pages/Recipes";
+import Schedule from "./pages/Schedule";
+import Settings from "./pages/Settings";
+
+const pages = [
+  ["/", "Dashboard", Dashboard, LayoutDashboard], ["/schedule", "Weekly menu", Schedule, CalendarDays],
+  ["/essentials", "Daily essentials", Essentials, CircleDot],
+  ["/recipes", "Recipes", Recipes, BookOpen], ["/inventory", "Inventory", Inventory, Package],
+  ["/grocery", "Grocery", Grocery, ShoppingBasket], ["/history", "History", History, HistoryIcon],
+  ["/whatsapp", "WhatsApp", WhatsApp, MessageCircle], ["/settings", "Settings", Settings, SettingsIcon],
+] as const;
+
+applyTheme();
+
+function Layout() {
+  const navigate = useNavigate();
+  if (!token.get()) return <Navigate to="/login" replace />;
+  return (
+    <div className="min-h-screen md:flex">
+      <aside className="sticky top-0 z-10 bg-linear-to-b from-side to-side-2 p-3 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:p-4">
+        <div className="mb-3 flex items-center justify-between gap-3 px-2 md:mb-8 md:mt-2 md:justify-start">
+          <div className="flex items-center gap-3">
+            <span className="grid h-11 w-11 place-items-center rounded-2xl bg-white/10 text-2xl">🍲</span>
+            <span className="leading-tight text-white">
+              <span className="block font-display text-lg font-bold">Mess Assistant</span>
+              <span className="text-xs text-white/50">Ghar ka khana</span>
+            </span>
+          </div>
+          <div className="md:hidden"><ThemePicker /></div>
+        </div>
+        <nav className="flex gap-1 overflow-x-auto md:flex-col">
+          {pages.map(([path, label, , Icon]) => (
+            <NavLink key={path} to={path} end={path === "/"} className={({ isActive }) =>
+              `flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-medium transition ${isActive
+                ? "bg-brand-600 text-white shadow-lg shadow-black/20" : "text-white/65 hover:bg-white/10 hover:text-white"}`}>
+              <Icon size={18} />{label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="mt-auto hidden space-y-4 px-2 md:block">
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/40">Theme</p>
+            <ThemePicker />
+          </div>
+          <button className="flex items-center gap-2 text-sm text-white/60 hover:text-white"
+            onClick={() => { token.clear(); navigate("/login"); }}><LogOut size={16} />Sign out</button>
+        </div>
+      </aside>
+      <main className="mx-auto w-full min-w-0 max-w-6xl p-4 md:p-8"><Outlet /></main>
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route element={<Layout />}>
+          {pages.map(([path, , Page]) => <Route key={path} path={path} element={<Page />} />)}
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  </StrictMode>,
+);
