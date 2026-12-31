@@ -2,6 +2,12 @@
 server {
     listen ${PORT};
     root /usr/share/nginx/html;
+    # Container files carry a fixed build date, so date/size validators look unchanged across
+    # deployments and browsers would keep an old page that points at scripts that no longer exist.
+    etag off;
+    if_modified_since off;
+    add_header Last-Modified "";
+    add_header Cache-Control "no-cache";
     # Re-resolve service names, so rebuilding a backend container does not cause 502s.
     resolver 127.0.0.11 valid=5s ipv6=off;
     set $cms http://cms;
@@ -13,5 +19,7 @@ server {
     location ~ ^/api/menu(/|$)                     { proxy_pass $menu; }
     location ~ ^/api/(whatsapp|cron)(/|$)          { proxy_pass $whatsapp; }
     location /api/                                 { proxy_pass $cms; }
+    location /assets/ { try_files $uri =404; }
+    location /photos/ { try_files $uri =404; }
     location / { try_files $uri /index.html; }
 }

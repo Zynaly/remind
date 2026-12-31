@@ -14,6 +14,15 @@ const ITEMS: Record<string, string> = {
   "black pepper": "black-pepper", "chana daal": "chana-split", "moong daal": "moong-split", "masoor daal": "masoor-daal",
   lobia: "lobia", "kala chana": "kala-chana", chicken: "chicken", "basmati rice": "basmati-rice", "wheat flour": "wheat-flour",
 };
+// Shown wherever there is no photograph for a key.
+const ICONS: [RegExp, string][] = [
+  [/karahi|curry-bowl/, "🍛"], [/pulao|rice/, "🍚"], [/wheat/, "🌾"], [/chilli/, "🌶️"], [/green-beans|okra|peas|bhindi/, "🫛"],
+  [/daal|lobia|chana|moong|phali/, "🫘"], [/chicken/, "🍗"], [/gobi|cauliflower/, "🥦"], [/matar/, "🫛"],
+  [/onion/, "🧅"], [/tomato/, "🍅"], [/potato/, "🥔"], [/carrot/, "🥕"], [/ginger/, "🫚"], [/garlic/, "🧄"],
+  [/coriander/, "🌿"], [/yogurt/, "🥛"], [/oil/, "🫗"], [/salt|cumin|turmeric|masala|pepper/, "🧂"],
+];
+export const iconFor = (photo: string) => ICONS.find(([pattern]) => pattern.test(photo.split("/").pop()!))?.[1] ?? "🍽️";
+
 const src = (key: string) => `/photos/${key}.webp`;
 
 export const dishPhoto = (name: string) => src(DISHES.find(([pattern]) => pattern.test(name))?.[1] ?? "thali");

@@ -1,5 +1,6 @@
 import { ButtonHTMLAttributes, ReactNode, useCallback, useEffect, useState } from "react";
 import { api } from "./api";
+import { iconFor } from "./food";
 
 /** GET a resource with loading and error state. */
 export function useFetch<T>(path: string) {
@@ -92,10 +93,18 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   return <label className="flex flex-col gap-1.5 text-sm font-semibold text-slate-600">{label}{children}</label>;
 }
 
-/** Decorative food photo; the name is always written beside it. */
-export const Photo = ({ src, className = "h-10 w-10 rounded-xl" }: { src: string; className?: string }) => (
-  <img src={src} alt="" loading="lazy" decoding="async" className={`shrink-0 bg-slate-100 object-cover ${className}`} />
-);
+/** Decorative food photo, or an emoji if there is none; the name is always written beside it. */
+export function Photo({ src, className = "h-10 w-10 rounded-xl" }: { src: string; className?: string }) {
+  const [failed, setFailed] = useState("");
+  const style = `shrink-0 bg-slate-100 object-cover ${className}`;
+  if (failed === src)
+    return (
+      <svg viewBox="0 0 100 100" aria-hidden="true" className={style}>
+        <text x="50" y="54" fontSize="58" textAnchor="middle" dominantBaseline="middle">{iconFor(src)}</text>
+      </svg>
+    );
+  return <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} className={style} />;
+}
 
 export const Chip = ({ children }: { children: ReactNode }) => (
   <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{children}</span>

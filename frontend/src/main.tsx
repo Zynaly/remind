@@ -5,6 +5,7 @@ import { BookOpen, CalendarDays, CircleDot, MessageCircle, History as HistoryIco
 import "@fontsource-variable/fraunces";
 import "@fontsource-variable/plus-jakarta-sans";
 import { token } from "./api";
+import { Photo } from "./ui";
 import ChatWidget from "./ChatWidget";
 import { applyTheme, ThemePicker } from "./theme";
 import "./index.css";
@@ -38,7 +39,7 @@ function Layout() {
       <aside className="sticky top-0 z-10 bg-linear-to-b from-side to-side-2 p-3 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:p-4">
         <div className="mb-3 flex items-center justify-between gap-3 px-2 md:mb-4 md:justify-start">
           <div className="flex items-center gap-3">
-            <img src="/photos/thali.webp" alt="" className="h-11 w-11 rounded-full object-cover ring-2 ring-white/20" />
+            <Photo src="/photos/thali.webp" className="h-11 w-11 rounded-full ring-2 ring-white/20" />
             <span className="leading-tight text-white">
               <span className="block font-display text-lg font-bold">Mess Assistant</span>
               <span className="text-xs text-white/50">Ghar ka khana</span>
