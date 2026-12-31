@@ -83,7 +83,9 @@ def get_grocery_list(db, date: str):
     data = grocery.shopping_list(db, menu)
     return {"cards": [card("item", l["name"], engine.fmt(l["to_buy"], l["unit"])) for l in data["lines"] if l["to_buy"] > 0],
             "dish": data["dish"], "estimated_total_pkr": data["estimated_total"],
-            "to_buy": [{"item": l["name"], "quantity": l["to_buy"], "unit": l["unit"]}
+            "no_price_for": data["unpriced"],
+            "to_buy": [{"item": l["name"], "quantity": l["to_buy"], "unit": l["unit"],
+                        "estimated_cost_pkr": l["estimated_cost"]}
                        for l in data["lines"] if l["to_buy"] > 0]}
 
 
@@ -163,8 +165,9 @@ def save_recipe(db, name: str, category: str, ingredients: list, servings: int =
     recipe.servings, recipe.instructions = int(servings), instructions[:4000]
     rows: dict[int, RecipeIngredient] = {}
     for line in ingredients:
-        item = _item_or_new(db, str(line.get("item", "")), str(line.get("unit", "")))
-        quantity, unit = float(line.get("quantity", 0)), str(line.get("unit", ""))
+        name = str(line.get("item", ""))
+        quantity, unit = engine.as_weight(name, float(line.get("quantity", 0)), str(line.get("unit", "")))
+        item = _item_or_new(db, name, unit)
         if not 0 < quantity <= 1_000_000:
             raise DomainError(f"Bad quantity for {item.name}")
         engine.to_base(quantity, unit, item.base_unit)
@@ -191,6 +194,7 @@ def set_recipe_active(db, name: str, active: bool):
 def set_daily_essential(db, item: str, quantity: float, unit: str):
     if not 0 <= quantity <= 1_000_000:
         raise DomainError("Bad quantity")
+    quantity, unit = engine.as_weight(item, quantity, unit)
     row_item = _item_or_new(db, item, unit)
     row = db.get(DailyEssential, row_item.id)
     if quantity == 0:
@@ -372,10 +376,14 @@ WHATSAPP_PROMPT = (
     "Never talk like software: no mention of data, records, database, system, status, entries, stock figures, "
     "'finished: false', tools or assistants, and never quote field names. Say things as a person would, for "
     "example 'oil to abhi list mein nahi likha' or 'tamatar salan mein parte hain'.\n"
-    f"The person cannot change anything and neither can you. {DECIDER}'s list stays as it is. If they want to "
-    "add, remove, swap or skip something, or say something is finished or already bought, do not agree: kindly "
-    f"and firmly give the everyday reason (the dish needs it, or {DECIDER} has or has not put it on the list) "
-    f"and say only {DECIDER} can change it, so they should talk to {DECIDER}. Never say you noted, changed or "
+    "Questions are welcome: answer them helpfully and directly, for example about cost, prices, quantities, what "
+    "is on the list, ingredients, how to cook or how long it takes. Do not send them to "
+    f"{DECIDER} for information. For cost use get_grocery_list and call it an estimate (andaza). For items listed "
+    "in no_price_for, you may add your own rough guess of Lahore prices, saying clearly that it is only a guess.\n"
+    f"Changes are different. You cannot change {DECIDER}'s list or menu. If they want to add, remove, swap, "
+    "reduce or skip something, buy something else, or say something is finished or already bought, do not agree, "
+    "even if their reason sounds sensible or they insist: kindly and firmly tell them to buy exactly what is on "
+    f"the list, in the quantities written, and that only {DECIDER} can change it. Never say you noted, changed or "
     "passed on anything. Check get_grocery_list, get_recipe and get_overview first, and never invent a reason or "
     "claim you saw something in the kitchen.\n"
     "Answer only what was asked. A vague follow-up such as 'aur kuch?' or 'what else?' means: is anything else "

@@ -37,6 +37,8 @@ def parse_rules(text: str) -> dict | None:
         return {"intent": "purchased", "item": "" if m[1] in ("all", "everything") else m[1]}
     if m := re.fullmatch(r"remove (.+?)(?: because .*| from .*)?", t):
         return {"intent": "remove_item", "item": m[1]}
+    if re.search(r"\b(cost|price|prices|estimate|estimation)\b", t):
+        return {"intent": "grocery_list"}  # the list carries the estimated cost
     if m := re.fullmatch(r"how much (.+?)(?: (?:do|is|will|for) .*)?", t):
         return {"intent": "quantity", "item": m[1]}
     if m := re.fullmatch(r"change (?:tomorrow'?s? )?(?:dish|meal|menu)(?: to (.+))?", t):

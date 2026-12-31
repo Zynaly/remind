@@ -21,7 +21,9 @@ def _lookup(name: str, categories: list[str], pantry: list[str]) -> dict:
         "biryani, pasta or halwa; it is false only for gibberish or things that are not food, and then "
         "ingredients is empty.\n"
         "For anything already in the pantry use exactly its name and its unit (g or kg for items in g, ml or l "
-        "for items in ml), converting pieces, cups and spoons yourself. Use pcs only for things like eggs.\n"
+        "for items in ml), converting pieces, cups and spoons yourself. Use ml or l only for liquids such as oil "
+        "or milk; weigh everything else, including pulses, spices and pastes, in g or kg. "
+        "Use pcs only for things like eggs.\n"
         f"Pantry: {', '.join(pantry)}\nCategories: {json.dumps(categories)}\nText: {json.dumps(name)}",
         {"type": "OBJECT", "required": ["is_dish", "name", "category", "ingredients"], "properties": {
             "is_dish": {"type": "BOOLEAN"}, "name": {"type": "STRING"},
@@ -53,6 +55,8 @@ def propose(db: Session, typed: str, who: str, day) -> Recipe:
                  and l.get("unit") in engine.UNITS][:25]
         if not answer.get("is_dish") or not lines:
             raise DomainError(f"'{typed}' does not look like a dish. Try another name.")
+        for line in lines:
+            line["quantity"], line["unit"] = engine.as_weight(line["item"], line["quantity"], line["unit"])
         recipe = _by_name(db, name)
         if recipe is None:
             slot = db.scalar(select(ScheduleDay).where(ScheduleDay.weekday == day.weekday()))
@@ -82,7 +86,9 @@ def materialise(db: Session, recipe_id: int) -> None:
     items = {i.name.lower().rstrip("s"): i for i in db.scalars(select(Item))}
     rows: dict[int, RecipeIngredient] = {}
     for line in proposal.ingredients:
-        base_unit = engine.UNITS[line["unit"]][0]
+        # Suggestions saved earlier may still hold dry foods in ml.
+        quantity, unit = engine.as_weight(line["item"], line["quantity"], line["unit"])
+        base_unit = engine.UNITS[unit][0]
         item = items.get(line["item"].lower().rstrip("s"))
         if item is None:
             item = Item(name=line["item"].capitalize(), base_unit=base_unit, quantity=0, low_stock_threshold=0)
@@ -91,7 +97,7 @@ def materialise(db: Session, recipe_id: int) -> None:
             items[line["item"].lower().rstrip("s")] = item
         if item.base_unit != base_unit:  # e.g. eggs counted in pieces but given in grams: left for the admin
             continue
-        rows[item.id] = RecipeIngredient(item=item, quantity=line["quantity"], unit=line["unit"])
+        rows[item.id] = RecipeIngredient(item=item, quantity=quantity, unit=unit)
     recipe.ingredients.extend(rows.values())
     db.flush()
 

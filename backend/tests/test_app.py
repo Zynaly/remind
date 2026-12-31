@@ -46,6 +46,27 @@ def test_scaling_and_units():
         engine.to_base(1, "l", "g")
 
 
+def test_dry_foods_are_weighed_and_liquids_are_not():
+    assert engine.as_weight("Black-eyed peas", 2, "cup") == (384.0, "g")
+    assert engine.as_weight("Turmeric powder", 0.5, "tsp") == (1.2, "g")
+    assert engine.as_weight("Cooking oil", 90, "ml") == (90, "ml")
+    assert engine.as_weight("Egg", 4, "pcs") == (4, "pcs")
+
+
+def test_stored_dry_foods_in_ml_are_repaired_once():
+    from app.fix_units import fix
+    from app.models import Item
+
+    with new_session() as db:
+        db.add(Item(name="Test lentil", base_unit="ml", quantity=100, price_pkr=40, price_quantity=1000))
+        db.flush()
+        assert fix(db) == ["Test lentil"]
+        item = db.query(Item).filter_by(name="Test lentil").one()
+        assert (item.base_unit, item.quantity, item.price_quantity) == ("g", 80, 800)
+        assert fix(db) == []
+        db.rollback()
+
+
 def test_shortage_and_cost():
     assert engine.shortage(1000, 500) == 500
     assert engine.shortage(100, 500) == 0
@@ -95,6 +116,11 @@ def test_message_rules():
     assert commands.parse_rules("Remove onions because we already have them.")["item"] == "onions"
     assert commands.parse_rules("How much chicken do we need")["item"] == "chicken"
     assert commands.parse_rules("add 2 kg onion") == {"intent": "add_item", "quantity": 2.0, "unit": "kg", "item": "onion"}
+
+
+def test_cost_questions_show_the_list():
+    for text in ("Cost estimation", "how much will it cost?", "price?"):
+        assert commands.parse_rules(text) == {"intent": "grocery_list"}
 
 
 def test_webhook_signature_and_dedup(auth):

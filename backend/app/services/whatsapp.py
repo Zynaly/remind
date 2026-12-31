@@ -61,6 +61,7 @@ HELP = """Aap mujh se pooch sakte hain:
 - kal kya pakana hai
 - kya kya laana hai
 - chawal kitne chahiye
+- kitna kharcha hoga
 - khana kaise banana hai"""
 
 
