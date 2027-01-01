@@ -68,7 +68,9 @@ def apply(db: Session, day: date) -> None:
         return
     ranked = tally(db, day)
     for_set = next((r["votes"] for r in ranked if r["recipe_id"] == plan.recipe_id), 0)
-    top = ranked[0] if ranked else None
+    # A dish someone typed in is ignored until enough people vote for it.
+    top = next((r for r in ranked
+                if r["votes"] >= proposals.MIN_VOTES or not db.get(Proposal, r["recipe_id"])), None)
     if top and top["votes"] > for_set:
         total = sum(r["votes"] for r in ranked)
         proposals.materialise(db, top["recipe_id"])

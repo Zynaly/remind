@@ -72,12 +72,12 @@ export default function Vote() {
               <p className="mt-1 text-xs text-slate-400">The result applies by itself; you do not need to approve it.</p>
             </Card>
           )}
-          <p className="mb-3 text-sm text-slate-500">The planned dish stays unless another one gets <b>more</b> votes. Tap your choice again to take it back.</p>
+          <p className="mb-3 text-sm text-slate-500">The planned dish stays unless another one gets <b>more</b> votes. A new dish also needs at least 2 votes. Tap your choice again to take it back.</p>
           {!data.closed && (
             <form onSubmit={suggest} className="mb-4 flex flex-wrap gap-2">
               <input aria-label="Vote for another dish" className="min-w-0 flex-1 sm:max-w-sm" required minLength={3} maxLength={80}
                 placeholder="Something else? Type a dish, e.g. Biryani" value={custom} onChange={(e) => setCustom(e.target.value)} />
-              <Button type="submit" disabled={action.busy || custom.trim().length < 3}>{action.busy ? "Checking…" : "Vote for it"}</Button>
+              <Button type="submit" disabled={action.busy || custom.trim().length < 3}>{action.busy ? "Adding…" : "Vote for it"}</Button>
             </form>
           )}
           <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">

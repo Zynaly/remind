@@ -1,5 +1,5 @@
 """Dishes typed in by voters. Gemini supplies the ingredients; nothing enters the pantry or the
-catalogue until the dish actually wins."""
+catalogue until the dish actually wins. Any name is accepted."""
 import json
 
 from sqlalchemy import select
@@ -10,6 +10,7 @@ from . import engine, gemini, grocery
 from .errors import DomainError
 
 
+MIN_VOTES = 2  # a new dish needs this many people typing or picking the same name
 UNITS = ["g", "kg", "ml", "l", "pcs"]  # no cups or spoons: they clash with items weighed in grams
 
 
@@ -31,9 +32,20 @@ def _lookup(name: str, categories: list[str], pantry: list[str]) -> dict:
             "ingredients": {"type": "ARRAY", "items": {"type": "OBJECT", "required": ["item", "quantity", "unit"],
                             "properties": {"item": {"type": "STRING"}, "quantity": {"type": "NUMBER"},
                                            "unit": {"type": "STRING", "enum": UNITS}}}}}})
-    if answer is None:
-        raise DomainError("New dishes cannot be checked right now. Please try again shortly.", 503)
-    return answer
+    return answer or {}  # the vote still counts when Gemini is not answering
+
+
+def _ingredients(db: Session, name: str, categories: list[str]) -> tuple[list[dict], str | None]:
+    """Best guess at (ingredient lines, category). Both may be empty; the dish is accepted regardless."""
+    pantry = [f"{i.name} ({i.base_unit})" for i in db.scalars(select(Item).order_by(Item.name))]
+    answer = _lookup(name, categories, pantry)
+    lines = [{"item": str(l["item"]).strip()[:100], "quantity": float(l["quantity"]), "unit": l["unit"]}
+             for l in answer.get("ingredients") or []
+             if str(l.get("item", "")).strip() and 0 < float(l.get("quantity", 0)) <= 100_000
+             and l.get("unit") in engine.UNITS][:25]
+    for line in lines:
+        line["quantity"], line["unit"] = engine.as_weight(line["item"], line["quantity"], line["unit"])
+    return lines, answer.get("category")
 
 
 def _by_name(db: Session, name: str) -> Recipe | None:
@@ -46,26 +58,16 @@ def propose(db: Session, typed: str, who: str, day) -> Recipe:
     recipe = _by_name(db, typed)
     if recipe is None:
         categories = {c.name: c for c in db.scalars(select(Category))}
-        pantry = [f"{i.name} ({i.base_unit})" for i in db.scalars(select(Item).order_by(Item.name))]
-        answer = _lookup(typed, list(categories), pantry)
-        name = " ".join(str(answer.get("name") or typed).split())[:80]
-        lines = [{"item": str(l["item"]).strip()[:100], "quantity": float(l["quantity"]), "unit": l["unit"]}
-                 for l in answer.get("ingredients") or []
-                 if str(l.get("item", "")).strip() and 0 < float(l.get("quantity", 0)) <= 100_000
-                 and l.get("unit") in engine.UNITS][:25]
-        if not answer.get("is_dish") or not lines:
-            raise DomainError(f"'{typed}' does not look like a dish. Try another name.")
-        for line in lines:
-            line["quantity"], line["unit"] = engine.as_weight(line["item"], line["quantity"], line["unit"])
-        recipe = _by_name(db, name)
-        if recipe is None:
-            slot = db.scalar(select(ScheduleDay).where(ScheduleDay.weekday == day.weekday()))
-            category = categories.get(answer.get("category")) or slot.category
-            recipe = Recipe(name=name, category=category, servings=4, active=False, ingredients=[])
-            db.add(recipe)
-            db.flush()
-            db.add(Proposal(recipe_id=recipe.id, suggested_by=who, ingredients=lines))
-            db.flush()
+        lines, guessed = _ingredients(db, typed, list(categories))
+        # The voter's own wording, so that others typing the same words vote for the same dish.
+        name = " ".join(w[:1].upper() + w[1:] for w in typed.split())
+        slot = db.scalar(select(ScheduleDay).where(ScheduleDay.weekday == day.weekday()))
+        recipe = Recipe(name=name, category=categories.get(guessed) or slot.category,
+                        servings=4, active=False, ingredients=[])
+        db.add(recipe)
+        db.flush()
+        db.add(Proposal(recipe_id=recipe.id, suggested_by=who, ingredients=lines))
+        db.flush()
     if not recipe.active and db.get(Proposal, recipe.id) is None:
         raise DomainError(f"{recipe.name} has been switched off by the admin")
     return recipe
@@ -83,6 +85,10 @@ def materialise(db: Session, recipe_id: int) -> None:
     proposal, recipe = db.get(Proposal, recipe_id), db.get(Recipe, recipe_id)
     if proposal is None or recipe.ingredients:
         return
+    if not proposal.ingredients:  # Gemini gave nothing when it was typed: try once more
+        proposal.ingredients = _ingredients(db, recipe.name, [recipe.category.name])[0]
+        if not proposal.ingredients:
+            grocery.log(db, "recipes", f"{recipe.name} won the vote with no ingredients: add them in Recipes")
     items = {i.name.lower().rstrip("s"): i for i in db.scalars(select(Item))}
     rows: dict[int, RecipeIngredient] = {}
     for line in proposal.ingredients:

@@ -423,15 +423,30 @@ def test_a_typed_dish_joins_the_catalogue_only_if_it_wins(auth, monkeypatch):
     assert not exists(Recipe, "Egg Fried Rice").active and not exists(Item, "Egg")
     assert "Egg Fried Rice" not in [r["name"] for r in client.get("/api/recipes", headers=auth).json()]
 
-    page = client.delete("/api/vote", headers=auth).json()  # now it has more votes
+    page = client.delete("/api/vote", headers=auth).json()  # one vote is not enough for a new dish
+    assert page["menu"]["dish"] == "Aloo Gobi"
+    page = client.put("/api/vote/custom", json={"name": "Egg  fried RICE"}, headers=auth).json()  # same words
     assert page["menu"]["dish"] == "Egg Fried Rice"
     assert exists(Recipe, "Egg Fried Rice").active and exists(Item, "Egg")
 
     client.delete("/api/vote", headers=bilal)  # and nobody wants it after all
+    client.delete("/api/vote", headers=auth)
     assert exists(Recipe, "Egg Fried Rice") is None
     with new_session() as db:
         save_settings(db, saved)
         db.commit()
+
+def test_any_typed_name_is_accepted_without_gemini(monkeypatch):
+    from app.core import gemini, proposals
+    from app.models import Proposal
+
+    monkeypatch.setattr(gemini, "ask_json", lambda *a, **k: None)
+    with new_session() as db:
+        recipe = proposals.propose(db, "nani wala salan", "Bilal", grocery.tomorrow(db))
+        assert recipe.name == "Nani Wala Salan" and db.get(Proposal, recipe.id).ingredients == []
+        assert proposals.propose(db, "NANI WALA SALAN", "Ali", grocery.tomorrow(db)).id == recipe.id
+        db.rollback()
+
 
 def test_voting_is_open_from_midnight_to_four_pm(monkeypatch):
     from datetime import datetime
