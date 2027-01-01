@@ -6,7 +6,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 
 from .core.errors import DomainError
-from .db import ensure_tables
+from .db import ensure_tables, new_session
+from .fix_units import fix
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -18,6 +19,13 @@ def create_app(name: str) -> FastAPI:
             ensure_tables()
         except Exception:  # another service may be creating them at the same moment
             logging.getLogger(__name__).exception("Could not check the database tables")
+        try:
+            with new_session() as db:
+                if changed := fix(db):
+                    db.commit()
+                    logging.getLogger(__name__).info("Converted to grams: %s", ", ".join(changed))
+        except Exception:  # never stop the app over this; it is tried again on the next start
+            logging.getLogger(__name__).exception("Could not convert old ml quantities")
         yield
 
     app = FastAPI(title=f"Mess Assistant - {name}", docs_url=None, redoc_url=None, openapi_url=None,

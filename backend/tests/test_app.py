@@ -67,6 +67,21 @@ def test_stored_dry_foods_in_ml_are_repaired_once():
         db.rollback()
 
 
+def test_app_start_converts_old_quantities():
+    from app.models import Item
+
+    with new_session() as db:
+        db.add(Item(name="Old turmeric", base_unit="ml", quantity=10))
+        db.commit()
+    with TestClient(cms.app):
+        pass
+    with new_session() as db:
+        item = db.query(Item).filter_by(name="Old turmeric").one()
+        assert (item.base_unit, item.quantity) == ("g", 5)
+        db.delete(item)
+        db.commit()
+
+
 def test_shortage_and_cost():
     assert engine.shortage(1000, 500) == 500
     assert engine.shortage(100, 500) == 0

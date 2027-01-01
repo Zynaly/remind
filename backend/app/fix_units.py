@@ -1,4 +1,4 @@
-"""One-off repair: dry ingredients stored in ml become grams. Safe to re-run.
+"""Repair: dry ingredients stored in ml become grams. Runs at app start, and is safe to re-run.
 
     python -m app.fix_units
 """
@@ -12,7 +12,8 @@ from .models import DailyEssential, DailyMenu, Item, PackItem, RecipeIngredient,
 
 def fix(db: Session) -> list[str]:
     """Convert every amount stored for those items. Returns their names; the caller commits."""
-    density = {i.id: engine.grams_per_ml(i.name) for i in db.scalars(select(Item).where(Item.base_unit == "ml"))
+    in_ml = select(Item).where(Item.base_unit == "ml").with_for_update()
+    density = {i.id: engine.grams_per_ml(i.name) for i in db.scalars(in_ml)
                if not engine.LIQUID.search(i.name)}
 
     def scaled(value, item_id):
